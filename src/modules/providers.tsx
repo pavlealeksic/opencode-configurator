@@ -28,6 +28,7 @@ export function ProvidersScreen(props: ScreenProps): React.ReactElement {
         { name: 'id', label: 'Provider ID', required: true, placeholder: 'openrouter', help: 'Must match the provider identifier used by model ids.' },
         { name: 'name', label: 'Display name', placeholder: 'OpenRouter' },
         { name: 'env', label: 'API key env var', placeholder: 'OPENROUTER_API_KEY', help: 'Stored as an environment reference, never as a value.' },
+        { name: 'package', label: 'Provider package', placeholder: '@ai-sdk/openai-compatible', help: 'Optional provider adapter package.' },
       ],
       onSubmit: (values) => {
         if (!/^[^/#]+$/.test(values.id ?? '')) return 'Provider IDs cannot contain "/" or "#".';
@@ -36,6 +37,7 @@ export function ProvidersScreen(props: ScreenProps): React.ReactElement {
         const value: Record<string, unknown> = {};
         if (values.name) value.name = values.name;
         if (values.env) value.env = [values.env];
+        if (values.package) value[section === 'provider' ? 'npm' : 'package'] = values.package;
         void previewChange(services, ui, { file: file.path, path: [section, values.id], value, op: 'set', reason: 'Add provider' }, `Add provider ${values.id}`);
       },
     });
@@ -51,6 +53,11 @@ export function ProvidersScreen(props: ScreenProps): React.ReactElement {
       fields: [
         { name: 'name', label: 'Display name', value: typeof existing.name === 'string' ? existing.name : provider.name ?? '' },
         { name: 'env', label: 'API key env var', value: Array.isArray(existing.env) && typeof existing.env[0] === 'string' ? existing.env[0] : provider.env[0] ?? '' },
+        {
+          name: 'package',
+          label: 'Provider package',
+          value: typeof existing.package === 'string' ? existing.package : typeof existing.npm === 'string' ? existing.npm : '',
+        },
       ],
       onSubmit: (values) => {
         const next = { ...existing };
@@ -58,6 +65,11 @@ export function ProvidersScreen(props: ScreenProps): React.ReactElement {
         else delete next.name;
         if (values.env) next.env = [values.env];
         else delete next.env;
+        if (values.package) next[section === 'provider' ? 'npm' : 'package'] = values.package;
+        else {
+          delete next.package;
+          delete next.npm;
+        }
         void previewChange(services, ui, { file: file.path, path: [section, provider.id], value: next, op: 'set', reason: 'Edit provider' }, `Edit provider ${provider.id}`);
       },
     });
@@ -99,7 +111,8 @@ export function ProvidersScreen(props: ScreenProps): React.ReactElement {
         'Provider connectivity testing is not verified for this OpenCode version.',
         'The Configurator does not perform a model request just to test a provider.',
         '',
-        `Configured: ${provider.configured ? 'yes' : 'no'}`,
+        `Declared in config: ${provider.configured ? 'yes' : 'no'}`,
+        `Auth: ${provider.auth ? `${provider.auth.method} (${provider.auth.status})` : 'not reported by opencode auth list'}`,
         `Environment references: ${provider.env.join(', ') || 'none'}`,
         `Known models: ${provider.models.length}`,
         '',
@@ -123,6 +136,7 @@ export function ProvidersScreen(props: ScreenProps): React.ReactElement {
           <Field label="In config" value={provider.configured ? 'yes' : 'no (models only)'} theme={theme} />
           <Field label="Default" value={provider.isDefault ? 'yes' : 'no'} theme={theme} />
           <Field label="Env refs" value={provider.env.join(', ') || 'none'} theme={theme} />
+          <Field label="Auth" value={provider.auth ? `${provider.auth.method} · ${provider.auth.status}` : 'not reported'} theme={theme} />
           <Field label="Models" value={String(provider.models.length)} theme={theme} />
           <Box marginTop={1} flexDirection="column">
             <Text color={theme.dim}>Model ids</Text>

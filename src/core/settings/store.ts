@@ -8,6 +8,8 @@ export interface AppSettings {
   confirmDestructive: boolean;
   advanced: boolean;
   usageCollection: boolean;
+  /** 0 = all time; otherwise number of days. */
+  usageDays: number;
   refreshSeconds: number;
   theme: 'dark' | 'light' | 'plain';
   defaultSection: string;
@@ -19,6 +21,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   confirmDestructive: true,
   advanced: false,
   usageCollection: true,
+  usageDays: 0,
   refreshSeconds: 0,
   theme: 'dark',
   defaultSection: 'dashboard',

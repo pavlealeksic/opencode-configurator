@@ -1,6 +1,6 @@
 # OpenCode Integration
 
-**Status:** Partially verified against OpenCode **2.5.1** (see [COMPATIBILITY.md](./COMPATIBILITY.md)); runtime events, hierarchy and interrupt remain unverified.
+**Status:** Verified against OpenCode **2.5.1** for the endpoints listed below; retry and TUI input interception remain unsupported.
 **Requirements:** [PRD §23.2–23.3](./PRD.md#232-integration-layer) · [ARCH-03…08](./PRD.md#233-strict-api-verification-requirement)
 **Related:** [ARCHITECTURE.md](./ARCHITECTURE.md) · [RUNTIME-MONITORING.md](./RUNTIME-MONITORING.md) · [COMPATIBILITY.md](./COMPATIBILITY.md)
 
@@ -272,6 +272,32 @@ Phase 0 must produce runnable PoCs (kept as compatibility tests). Each prints re
 
 If a PoC cannot be built, the capability is `unsupported` and the module ships a designed
 empty state — not a mock.
+
+---
+
+## 7.1 Verified runtime surface (OpenCode 2.5.1)
+
+The v2 HTTP API is discoverable at `GET /openapi.json` and callable through `opencode api`
+(authentication stays inside OpenCode). Verified:
+
+| Purpose | Endpoint | Response |
+|---|---|---|
+| Sessions | `GET /api/session` | `{ data: Session.Info[] }`, includes `parentID` |
+| Active map | `GET /api/session/active` | `{ data: { [sessionID]: { type: "running" } } }` |
+| Messages | `GET /api/session/{id}/message?limit&order` | `{ data: Session.Message.Info[] }` |
+| Context | `GET /api/session/{id}/context` | message list |
+| Interrupt | `POST /api/session/{id}/interrupt` | `{ interrupted: boolean }` |
+| Switch model | `POST /api/session/{id}/model` | 204 |
+| Switch agent | `POST /api/session/{id}/agent` | 204 |
+| Live events | `GET /api/event` | SSE `data: {...}` frames |
+| Agents | `GET /api/agent` | `{ data: Agent.Info[] }` |
+
+Event types used for refresh filtering include `session.created`, `session.status`,
+`session.execution.*`, `session.idle`, `session.agent.selected`, `session.model.selected`, and
+`server.connected`. Token-level events are ignored to avoid render storms.
+
+The app never invents status: active map → running, `outcome` → completed/failed/interrupted,
+otherwise idle.
 
 ---
 

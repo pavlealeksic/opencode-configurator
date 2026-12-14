@@ -10,7 +10,8 @@ export function DashboardScreen(props: ScreenProps): React.ReactElement {
   const { env, ui, theme, active, height, width } = props;
   const report = runDiagnostics(env);
   const defaults = defaultModel(env.effective);
-  const activeSessions = env.sessions.length;
+  const runningSessions = env.sessions.filter((session) => session.status === 'running' || session.status === 'retry').length;
+  const totalSessions = env.sessions.length;
   const configuredFiles = env.discovery.files.filter((file) => file.exists);
 
   useInput(
@@ -68,7 +69,7 @@ export function DashboardScreen(props: ScreenProps): React.ReactElement {
               <Field label="MCP servers" theme={theme} value={`${env.mcp.length} (${env.mcp.filter((server) => server.status?.connected).length} connected)`} />
               <Field label="Plugins" theme={theme} value={String(env.plugins.length)} />
               <Field label="Skills" theme={theme} value={String(env.skills.length)} />
-              <Field label="Sessions" theme={theme} value={env.capabilities.capabilities['runtime.sessions'] === 'supported' ? String(activeSessions) : 'unverified'} />
+              <Field label="Sessions" theme={theme} value={env.capabilities.capabilities['runtime.sessions'] === 'supported' ? `${runningSessions} running / ${totalSessions}` : 'unverified'} />
             </Box>
           </Panel>
           {recentHeight > 0 ? (

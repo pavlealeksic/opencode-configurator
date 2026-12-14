@@ -77,19 +77,13 @@ export function ProfilesScreen(props: ScreenProps): React.ReactElement {
     void (async () => {
       try {
         const previews = await previewProfile(services.engine, profile);
-        const changed = previews.filter((preview) => preview.diff.added > 0 || preview.diff.removed > 0);
-        const lines = changed.slice(0, 10).map((preview) => `${path.basename(preview.file)}: +${preview.diff.added}/-${preview.diff.removed}`);
-        ui.confirm({
+        ui.profileDiff({
           title: `Apply profile · ${profile.name}`,
-          danger: true,
-          message: [
-            `${changed.length} file(s) would change.`,
-            ...lines,
-            profile.redacted ? 'This profile was exported with secrets redacted; values must be re-entered.' : '',
-            'Every file is backed up and verified. A failure rolls back all files.',
-          ].filter(Boolean).join('\n'),
-          confirmLabel: 'apply',
-          onConfirm: async () => {
+          previews: previews.map((preview) => ({ file: preview.file, diff: preview.diff })),
+          note: profile.redacted
+            ? 'This profile was exported with secrets redacted; values must be re-entered. Every file is backed up and a failure rolls all files back.'
+            : 'Every file is backed up and verified. A failure rolls back all files.',
+          apply: async () => {
             const result = await applyProfile(services.engine, profile);
             if (!result.ok) throw new Error(result.error ?? 'Profile application failed');
             ui.toast(`Applied ${result.changed} file(s)`, 'success');
@@ -393,6 +387,13 @@ export function SettingsScreen(props: ScreenProps): React.ReactElement {
       description: 'Section shown on launch.',
       kind: 'select',
       options: SECTIONS.map((section) => section.id),
+    },
+    {
+      key: 'usageDays',
+      label: 'Usage range',
+      value: String(services.settings.usageDays),
+      description: '0 = all time; otherwise days shown in Usage.',
+      kind: 'number',
     },
     {
       key: 'usageCollection',

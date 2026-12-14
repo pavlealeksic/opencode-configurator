@@ -34,6 +34,20 @@ if (cmd === '--version') {
     } },
     { type: 'directory', path: c }
   ]);
+} else if (cmd === 'api GET /api/session') {
+  out({ data: [
+    { id: 'ses_1', title: 'Hello world', agent: 'build', model: { id: 'm1', providerID: 'p' },
+      time: { created: 1000, updated: 2000, idle: 2000 }, outcome: 'succeeded' },
+    { id: 'ses_2', parentID: 'ses_1', title: 'Child task', agent: 'review', model: { id: 'm2', providerID: 'p' },
+      time: { created: 3000, updated: 4000, idle: 4000 }, outcome: 'failed' }
+  ] });
+} else if (cmd === 'api GET /api/session/active') {
+  out({ data: {} });
+} else if (cmd.startsWith('api GET /api/session/') && cmd.includes('/message')) {
+  out({ data: [] });
+} else if (cmd === 'auth list') {
+  console.log('Provider P  API key  stored');
+  console.log('Other       OAuth    stored');
 } else if (cmd === 'debug agents') {
   out([
     { id: 'build', name: 'Build', mode: 'primary' },
@@ -49,10 +63,12 @@ if (cmd === '--version') {
   console.log('-    local    ' + c + '/plugins/x.ts');
 } else if (cmd === 'session list') {
   console.log('ses_1\\tHello world\\t12/14/2026');
-} else if (cmd === 'stats --json --all') {
+} else if (cmd.startsWith('stats --json')) {
   out({ range: { from: 0, to: 1 }, sessions: 1, prompts: 2, steps: 3,
     tokens: { input: 10, output: 5, reasoning: 1, cache: { read: 2, write: 0 } },
-    cost: 0.1, tools: { totals: { calls: 2, succeeded: 2, failed: 0, unfinished: 0 } } });
+    cost: 0.1, models: [{ model: { id: 'm1', providerID: 'p' }, steps: 3, tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } }, cost: 0.1 }],
+    activeDays: 1, streak: 1,
+    tools: { totals: { calls: 2, succeeded: 2, failed: 0, unfinished: 0 }, mode: 'summary' } });
 } else {
   process.stderr.write('unsupported: ' + cmd + '\\n');
   process.exit(1);
@@ -132,9 +148,16 @@ describe('environment integration (fake OpenCode)', () => {
 
   it.skipIf(process.platform === 'win32')('reads plugins, sessions and usage with provenance', () => {
     expect(env.plugins).toHaveLength(1);
-    expect(env.sessions[0]?.id).toBe('ses_1');
+    expect(env.sessions.map((session) => session.id)).toEqual(['ses_1', 'ses_2']);
+    expect(env.sessions[0]?.status).toBe('completed');
+    expect(env.sessions[1]?.status).toBe('failed');
+    expect(env.sessions[1]?.parentID).toBe('ses_1');
+    expect(env.api).toBeDefined();
+    expect(env.auth.map((entry) => entry.name)).toContain('Provider P');
+    expect(env.providers.find((provider) => provider.id === 'p')?.auth?.method).toBe('API key');
     expect(env.usage?.costSource).toBe('opencode-reported');
     expect(env.usage?.tokens.input).toBe(10);
+    expect(env.usage?.models?.[0]?.model).toBe('p/m1');
   });
 
   it.skipIf(process.platform === 'win32')('reports warnings for an untested version but no errors', () => {

@@ -44,6 +44,13 @@ export interface SkillInfo {
   source: 'user' | 'project';
 }
 
+export interface ModelUsage {
+  model: string;
+  steps: number;
+  tokens: { input: number; output: number; reasoning: number; cacheRead: number; cacheWrite: number };
+  cost?: number;
+}
+
 export interface UsageSummary {
   range?: { from: number; to: number };
   sessions?: number;
@@ -54,6 +61,15 @@ export interface UsageSummary {
   cost?: number;
   costSource: 'opencode-reported' | 'unknown';
   tools?: { calls: number; succeeded: number; failed: number; unfinished: number };
+  models?: ModelUsage[];
+  activeDays?: number;
+  streak?: number;
+}
+
+export interface AuthEntry {
+  name: string;
+  method: string;
+  status: string;
 }
 
 export interface ProbeResult<T> {
@@ -189,8 +205,27 @@ export async function probeSessions(ctx: ProbeContext): Promise<ProbeResult<Sess
   return { ok: true, value: sessions };
 }
 
-export async function probeStats(ctx: ProbeContext): Promise<ProbeResult<UsageSummary | null>> {
-  const result = await call(ctx, ['stats', '--json', '--all']);
+export async function probeAuth(ctx: ProbeContext): Promise<ProbeResult<AuthEntry[]>> {
+  const result = await call(ctx, ['auth', 'list']);
+  if (result.code !== 0) return { ok: false, value: [], error: result.error ?? result.stderr.trim() };
+  const entries: AuthEntry[] = [];
+  for (const line of result.stdout.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const parts = trimmed.split(/\s{2,}/);
+    if (parts.length < 2) continue;
+    entries.push({
+      name: parts[0] ?? '',
+      method: parts[1] ?? '',
+      status: parts[2] ?? 'stored',
+    });
+  }
+  return { ok: true, value: entries };
+}
+
+export async function probeStats(ctx: ProbeContext, days?: number): Promise<ProbeResult<UsageSummary | null>> {
+  const rangeArgs = days && days > 0 ? ['--days', String(days)] : ['--all'];
+  const result = await call(ctx, ['stats', '--json', ...rangeArgs, '--models', '--cost', '--tools']);
   if (result.code !== 0) return { ok: false, value: null, error: result.error ?? result.stderr.trim() };
   try {
     const parsed = JSON.parse(result.stdout) as Record<string, unknown>;
@@ -224,6 +259,33 @@ export async function probeStats(ctx: ProbeContext): Promise<ProbeResult<UsageSu
                 failed: asNumber(totals.failed),
                 unfinished: asNumber(totals.unfinished),
               },
+            }
+          : {}),
+        ...(typeof parsed.activeDays === 'number' ? { activeDays: parsed.activeDays } : {}),
+        ...(typeof parsed.streak === 'number' ? { streak: parsed.streak } : {}),
+        ...(Array.isArray(parsed.models)
+          ? {
+              models: (parsed.models as Array<Record<string, unknown>>)
+                .map((entry) => {
+                  const model = (entry.model ?? {}) as Record<string, unknown>;
+                  const providerID = typeof model.providerID === 'string' ? model.providerID : '';
+                  const id = typeof model.id === 'string' ? model.id : '';
+                  const tokens = (entry.tokens ?? {}) as Record<string, unknown>;
+                  const cache = (tokens.cache ?? {}) as Record<string, unknown>;
+                  return {
+                    model: providerID && id ? `${providerID}/${id}` : id || providerID || 'unknown',
+                    steps: asNumber(entry.steps),
+                    tokens: {
+                      input: asNumber(tokens.input),
+                      output: asNumber(tokens.output),
+                      reasoning: asNumber(tokens.reasoning),
+                      cacheRead: asNumber(cache.read),
+                      cacheWrite: asNumber(cache.write),
+                    },
+                    ...(typeof entry.cost === 'number' ? { cost: entry.cost } : {}),
+                  } satisfies ModelUsage;
+                })
+                .sort((a, b) => b.steps - a.steps),
             }
           : {}),
       },

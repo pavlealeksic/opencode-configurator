@@ -1,70 +1,238 @@
 import { Box, Text, useInput } from 'ink';
 import React from 'react';
 import { displayPath } from '../app/edits';
-import type { ScreenProps } from '../ui/types';
+import type { SessionView } from '../app/environment';
+import { assistantText } from '../core/opencode/api';
+import { buildSessionTree, type TreeRow } from '../core/opencode/session-tree';
 import { Browser } from '../ui/browser';
 import { EmptyState, Field, KeyHints, Panel, SectionTitle } from '../ui/components';
+import type { ScreenProps } from '../ui/types';
 
 function statusWord(support: 'supported' | 'unsupported' | 'unknown'): string {
   return support === 'supported' ? 'supported' : support === 'unsupported' ? 'unsupported' : 'unverified';
 }
 
+function formatDuration(ms: number | undefined): string {
+  if (!ms || ms < 0) return '—';
+  const seconds = Math.floor(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${minutes % 60}m`;
+}
+
+function formatTime(ms: number | undefined): string {
+  if (!ms) return '—';
+  return new Date(ms).toLocaleString();
+}
+
+function formatCost(value: number | undefined): string {
+  if (value === undefined) return 'unknown';
+  return `$${value.toFixed(6)}`;
+}
+
+function statusColorKey(status: SessionView['status']): 'ok' | 'warn' | 'err' | 'unknown' {
+  if (status === 'running' || status === 'completed') return 'ok';
+  if (status === 'retry') return 'warn';
+  if (status === 'failed' || status === 'interrupted') return 'err';
+  return 'unknown';
+}
+
 export function SubagentsScreen(props: ScreenProps): React.ReactElement {
-  const { env, ui, active, theme, width, height } = props;
-  const sessionsSupported = env.capabilities.capabilities['runtime.sessions'] === 'supported';
-  const hierarchy = env.capabilities.capabilities['runtime.agent.hierarchy'];
+  const { env, ui, active, theme, width, height, live } = props;
+  const rows = buildSessionTree(env.sessions);
+  const running = env.sessions.filter((session) => session.status === 'running' || session.status === 'retry');
+  const api = env.api;
+
+  const requireApi = (): typeof api => {
+    if (!api) ui.toast('The OpenCode runtime API is unavailable.', 'warning');
+    return api;
+  };
+
+  const interrupt = (row: TreeRow<SessionView> | undefined): void => {
+    if (!row) return;
+    if (!requireApi()) return;
+    if (row.session.status !== 'running' && row.session.status !== 'retry') {
+      ui.toast('OpenCode reports no active execution for this session.', 'warning');
+      return;
+    }
+    ui.confirm({
+      title: 'Interrupt session',
+      danger: true,
+      message: `Interrupt "${row.session.title}"? The active task stops; the session stays open.`,
+      confirmLabel: 'interrupt',
+      onConfirm: async () => {
+        const interrupted = await api!.interrupt(row.session.id);
+        ui.toast(interrupted ? 'Interrupt acknowledged by OpenCode.' : 'Nothing was interrupted.', interrupted ? 'success' : 'warning');
+        await ui.refresh();
+      },
+    });
+  };
+
+  const interruptAll = (): void => {
+    if (!requireApi()) return;
+    if (running.length === 0) {
+      ui.toast('No running sessions.', 'warning');
+      return;
+    }
+    ui.confirm({
+      title: 'Interrupt all running sessions',
+      danger: true,
+      message: `Interrupt ${running.length} running session(s)? Each interrupt is sent separately.`,
+      confirmLabel: 'interrupt all',
+      onConfirm: async () => {
+        let count = 0;
+        for (const session of running) {
+          try {
+            if (await api!.interrupt(session.id)) count += 1;
+          } catch {
+            // Keep going; the summary reports what succeeded.
+          }
+        }
+        ui.toast(`Interrupted ${count} of ${running.length} session(s).`, count > 0 ? 'success' : 'warning');
+        await ui.refresh();
+      },
+    });
+  };
+
+  const switchModel = (row: TreeRow<SessionView> | undefined): void => {
+    if (!row || !requireApi()) return;
+    if (env.models.length === 0) {
+      ui.toast('No models reported by OpenCode.', 'warning');
+      return;
+    }
+    ui.form({
+      title: `Switch model · ${row.session.title}`,
+      note: 'Applies from the next model call. The session stays open.',
+      fields: [{ name: 'model', label: 'Model', kind: 'select', options: env.models, value: row.session.model ?? env.models[0], required: true }],
+      onSubmit: (values) => {
+        const [providerID, ...rest] = (values.model ?? '').split('/');
+        const id = rest.join('/');
+        if (!providerID || !id) return 'Choose a provider/model id.';
+        void (async () => {
+          try {
+            await api!.switchModel(row.session.id, { providerID, id, variant: 'default' });
+            ui.toast(`Model switched to ${values.model}`, 'success');
+            await ui.refresh();
+          } catch (error) {
+            ui.toast(String(error), 'error');
+          }
+        })();
+      },
+    });
+  };
+
+  const switchAgent = (row: TreeRow<SessionView> | undefined): void => {
+    if (!row || !requireApi()) return;
+    ui.form({
+      title: `Switch agent · ${row.session.title}`,
+      fields: [
+        {
+          name: 'agent',
+          label: 'Agent',
+          kind: 'select',
+          options: env.agents.map((agent) => agent.id),
+          value: row.session.agent,
+          required: true,
+        },
+      ],
+      onSubmit: (values) => {
+        if (!values.agent) return 'Choose an agent.';
+        void (async () => {
+          try {
+            await api!.switchAgent(row.session.id, values.agent);
+            ui.toast(`Agent switched to ${values.agent}`, 'success');
+            await ui.refresh();
+          } catch (error) {
+            ui.toast(String(error), 'error');
+          }
+        })();
+      },
+    });
+  };
+
+  const output = (row: TreeRow<SessionView> | undefined): void => {
+    if (!row || !requireApi()) return;
+    void (async () => {
+      try {
+        const messages = await api!.listMessages(row.session.id, 20);
+        const text = assistantText(messages);
+        ui.message({
+          title: `Latest output · ${row.session.title}`,
+          lines: text
+            ? [...text.split('\n').slice(-(Math.max(8, height - 8))), '', '(last 20 messages)']
+            : ['No assistant text in the last 20 messages.'],
+        });
+      } catch (error) {
+        ui.toast(String(error), 'error');
+      }
+    })();
+  };
+
+  const capabilities = (): void => {
+    ui.message({
+      title: 'Runtime capabilities',
+      lines: [
+        `Sessions: ${statusWord(env.capabilities.capabilities['runtime.sessions'])}`,
+        `Live events: ${statusWord(env.capabilities.capabilities['runtime.events'])} (${live.status})`,
+        `Hierarchy: ${statusWord(env.capabilities.capabilities['runtime.agent.hierarchy'])}`,
+        `Interrupt: ${statusWord(env.capabilities.capabilities['runtime.agent.interrupt'])}`,
+        `Retry: ${statusWord(env.capabilities.capabilities['runtime.agent.retry'])}`,
+        `Tool activity: ${statusWord(env.capabilities.capabilities['runtime.tool.activity'])}`,
+        '',
+        ...env.capabilities.notes,
+      ],
+    });
+  };
 
   return (
     <Browser
-      title="Sessions"
-      items={env.sessions}
-      itemId={(session) => session.id}
-      itemLabel={(session) => session.title}
-      itemRight={(session) => session.updated ?? ''}
-      itemStatus={() => (sessionsSupported ? 'ok' : 'unknown')}
-      renderDetail={(session) => (
+      title={`Sessions & subagents (${rows.length})${live.status === 'connected' ? ' · live' : live.status === 'reconnecting' ? ' · reconnecting' : ''}`}
+      items={rows}
+      itemId={(row) => row.session.id}
+      itemLabel={(row) => `${row.depth > 0 ? `${'  '.repeat(row.depth - 1)}└─ ` : '● '}${row.session.title}`}
+      itemRight={(row) => `${row.session.status}${row.session.agent ? ` · ${row.session.agent}` : ''}`}
+      itemStatus={(row) => statusColorKey(row.session.status)}
+      renderDetail={(row) => (
         <Box flexDirection="column">
-          <Field label="Session" value={session.id} theme={theme} />
-          <Field label="Title" value={session.title} theme={theme} />
-          <Field label="Updated" value={session.updated} theme={theme} />
-          <Field label="Hierarchy" value={statusWord(hierarchy)} theme={theme} />
-          <Field label="Live events" value={statusWord(env.capabilities.capabilities['runtime.events'])} theme={theme} />
+          <Field label="Session" value={row.session.id} theme={theme} />
+          <Field label="Title" value={row.session.title} theme={theme} />
+          <Field label="Agent" value={row.session.agent ?? 'unknown'} theme={theme} />
+          <Field label="Model" value={row.session.model ?? 'unknown'} theme={theme} />
+          <Field label="Status" value={row.session.status} theme={theme} />
+          <Field label="Outcome" value={row.session.outcome ?? '—'} theme={theme} />
+          <Field label="Parent" value={row.session.parentID ?? 'none'} theme={theme} />
+          <Field label="Children" value={String(env.sessions.filter((session) => session.parentID === row.session.id).length)} theme={theme} />
+          <Field label="Duration" value={formatDuration(row.session.durationMs)} theme={theme} />
+          <Field label="Tokens" value={row.session.tokens ? `${row.session.tokens.input} in / ${row.session.tokens.output} out` : '—'} theme={theme} />
+          <Field label="Cost" value={formatCost(row.session.cost)} theme={theme} />
+          <Field label="Started" value={formatTime(row.session.created)} theme={theme} />
+          <Field label="Updated" value={formatTime(row.session.updated)} theme={theme} />
+          <Field label="Directory" value={row.session.directory ? displayPath(row.session.directory) : '—'} theme={theme} />
           <Box marginTop={1} flexDirection="column">
-            <Text color={theme.warning} wrap="wrap">
-              {hierarchy === 'supported'
-                ? 'Parent/child relationships are available from the runtime.'
-                : 'Agent hierarchy and live status are not verified for this OpenCode version. No relationships are inferred from names or timing.'}
+            <SectionTitle theme={theme}>Live</SectionTitle>
+            <Text color={live.status === 'connected' ? theme.success : live.status === 'reconnecting' ? theme.warning : theme.dim}>
+              {live.status}
+              {live.lastType ? ` · last: ${live.lastType}` : ''}
+              {live.lastEventAt ? ` · ${live.lastEventAt.slice(11, 19)}` : ''}
             </Text>
             <Text color={theme.dim} wrap="wrap">
-              {sessionsSupported
-                ? 'To interact with this session in OpenCode, run: opencode -s ' + session.id
-                : 'Sessions are unavailable because OpenCode was not detected.'}
+              Status comes from OpenCode's active-session map and outcome. Silence is never treated as completion.
             </Text>
           </Box>
         </Box>
       )}
       actions={[
-        {
-          key: 'i',
-          label: 'capabilities',
-          run: () => {
-            ui.message({
-              title: 'Runtime capabilities',
-              lines: [
-                `Sessions: ${statusWord(env.capabilities.capabilities['runtime.sessions'])}`,
-                `Events: ${statusWord(env.capabilities.capabilities['runtime.events'])}`,
-                `Hierarchy: ${statusWord(hierarchy)}`,
-                `Interrupt: ${statusWord(env.capabilities.capabilities['runtime.agent.interrupt'])}`,
-                `Tool activity: ${statusWord(env.capabilities.capabilities['runtime.tool.activity'])}`,
-                '',
-                ...env.capabilities.notes,
-              ],
-            });
-          },
-        },
+        { key: 'i', label: 'interrupt', run: interrupt },
+        { key: 'x', label: 'interrupt all', run: interruptAll },
+        { key: 'm', label: 'model', run: switchModel },
+        { key: 'g', label: 'agent', run: switchAgent },
+        { key: 'o', label: 'output', run: output },
+        { key: 't', label: 'capabilities', run: capabilities },
       ]}
       emptyTitle="No sessions reported"
-      emptyHint={sessionsSupported ? 'Start an OpenCode session, then refresh.' : 'OpenCode is unavailable.'}
+      emptyHint={env.installation.available ? 'Start an OpenCode session, then refresh.' : 'OpenCode is unavailable.'}
       active={active}
       theme={theme}
       width={width}
@@ -74,14 +242,49 @@ export function SubagentsScreen(props: ScreenProps): React.ReactElement {
 }
 
 export function UsageScreen(props: ScreenProps): React.ReactElement {
-  const { env, theme, active, width, height } = props;
+  const { env, services, ui, active, theme, width, height } = props;
   const usage = env.usage;
 
-  useInput(() => undefined, { isActive: active });
+  const applyDays = (days: number): void => {
+    services.settings.usageDays = days;
+    void services
+      .saveSettings(services.settings)
+      .then(() => ui.refresh())
+      .catch((error: unknown) => ui.toast(String(error), 'error'));
+  };
+
+  useInput(
+    (input) => {
+      if (input === 'f') {
+        ui.form({
+          title: 'Usage range',
+          fields: [
+            {
+              name: 'days',
+              label: 'Range',
+              kind: 'select',
+              options: ['All time', 'Today', '7 days', '30 days', '365 days'],
+              value:
+                services.settings.usageDays === 0
+                  ? 'All time'
+                  : services.settings.usageDays === 1
+                    ? 'Today'
+                    : `${services.settings.usageDays} days`,
+            },
+          ],
+          onSubmit: (values) => {
+            const map: Record<string, number> = { 'All time': 0, Today: 1, '7 days': 7, '30 days': 30, '365 days': 365 };
+            applyDays(map[values.days ?? 'All time'] ?? 0);
+          },
+        });
+      }
+    },
+    { isActive: active },
+  );
 
   if (!usage) {
     return (
-      <Panel title="Usage" theme={theme} width={Math.min(width, 90)} focused={active}>
+      <Panel title="Usage" theme={theme} width={Math.min(width, 90)} height={height} focused={active}>
         <EmptyState
           title="No usage data available"
           hint={
@@ -98,14 +301,16 @@ export function UsageScreen(props: ScreenProps): React.ReactElement {
   const format = (value: number | undefined): string => (value === undefined ? 'unknown' : value.toLocaleString());
   const from = usage.range ? new Date(usage.range.from).toLocaleDateString() : 'unknown';
   const to = usage.range ? new Date(usage.range.to).toLocaleDateString() : 'unknown';
+  const models = usage.models ?? [];
 
   return (
     <Panel title="Usage" theme={theme} width={Math.min(width, 110)} height={height} focused={active}>
       <Box flexDirection="column">
         <Field label="Window" value={`${from} → ${to}`} theme={theme} />
         <Field label="Sessions" value={format(usage.sessions)} theme={theme} />
-        <Field label="Prompts" value={format(usage.prompts)} theme={theme} />
-        <Field label="Steps" value={format(usage.steps)} theme={theme} />
+        <Field label="Subagents" value={format(usage.subagents)} theme={theme} />
+        <Field label="Prompts / steps" value={`${format(usage.prompts)} / ${format(usage.steps)}`} theme={theme} />
+        <Field label="Active days" value={`${format(usage.activeDays)} · streak ${format(usage.streak)}`} theme={theme} />
         <Field label="Input tokens" value={format(usage.tokens.input)} theme={theme} />
         <Field label="Output tokens" value={format(usage.tokens.output)} theme={theme} />
         <Field label="Reasoning" value={format(usage.tokens.reasoning)} theme={theme} />
@@ -122,16 +327,25 @@ export function UsageScreen(props: ScreenProps): React.ReactElement {
             theme={theme}
           />
         ) : null}
+
         <Box marginTop={1} flexDirection="column">
-          <SectionTitle theme={theme}>Provenance</SectionTitle>
+          <SectionTitle theme={theme}>Models</SectionTitle>
+          {models.length === 0 ? <Text color={theme.dim}>No per-model usage reported.</Text> : null}
+          {models.slice(0, Math.max(2, height - 18)).map((entry) => (
+            <Text key={entry.model} wrap="truncate">
+              {entry.model} · {entry.steps} steps · {format(entry.tokens.input)} in / {format(entry.tokens.output)} out ·{' '}
+              {entry.cost === undefined ? 'cost unknown' : `$${entry.cost.toFixed(6)}`}
+            </Text>
+          ))}
+        </Box>
+
+        <Box marginTop={1} flexDirection="column">
           <Text color={theme.dim} wrap="wrap">
-            Figures are aggregated locally by OpenCode. Cost is reported by OpenCode, not calculated by the Configurator, and is not a
-            billing statement. No usage data leaves this machine.
+            Figures are aggregated locally by OpenCode. Cost is OpenCode-reported, not calculated here, and is not a billing statement.
+            No usage data leaves this machine.
           </Text>
         </Box>
-        <Box marginTop={1}>
-          <KeyHints theme={theme} hints={[['r', 'refresh'], ['s', 'settings']]} />
-        </Box>
+        <KeyHints theme={theme} hints={[['f', 'range'], ['r', 'refresh'], ['s', 'settings']]} />
       </Box>
     </Panel>
   );
@@ -165,12 +379,20 @@ export function SmartInterruptScreen(props: ScreenProps): React.ReactElement {
         <Box marginTop={1} flexDirection="column">
           <SectionTitle theme={theme}>What is real</SectionTitle>
           <Text wrap="wrap">
-            The Configurator itself implements a double Ctrl+C exit: the first press arms a two-second window, the second exits. A single
-            press never discards work.
+            The Configurator implements a double Ctrl+C exit: the first press arms a two-second window, the second exits. A single press
+            never discards work.
           </Text>
           <Text wrap="wrap" color={theme.warning}>
-            OpenCode input interception is {statusWord(intercept)} for this version. The Configurator does not claim it can interrupt
-            running OpenCode tasks until that capability is verified.
+            OpenCode input interception is {statusWord(intercept)}. The Configurator does not claim it can intercept Ctrl+C inside
+            OpenCode's own TUI.
+          </Text>
+        </Box>
+
+        <Box marginTop={1} flexDirection="column">
+          <SectionTitle theme={theme}>Session interrupts</SectionTitle>
+          <Text wrap="wrap">
+            Per-session interruption is verified and available in the Sessions screen. That is different from intercepting the TUI's
+            keyboard input.
           </Text>
         </Box>
 
@@ -180,9 +402,6 @@ export function SmartInterruptScreen(props: ScreenProps): React.ReactElement {
             {cliPlugins.some((entry) => /double-ctrl-c/i.test(entry))
               ? 'The double-ctrl-c TUI plugin is configured in cli.json.'
               : 'Add the plugin to cli.json plugins to enable the behavior in OpenCode, or configure app.exit below.'}
-          </Text>
-          <Text color={theme.dim} wrap="wrap">
-            Keybindings and plugin entries are edited with their normal preview + backup flow.
           </Text>
         </Box>
 

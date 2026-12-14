@@ -56,6 +56,13 @@ export interface MessageOptions {
   lines: string[];
 }
 
+export interface ProfileDiffOptions {
+  title: string;
+  previews: Array<{ file: string; diff: ConfigDiff }>;
+  note?: string;
+  apply: () => Promise<void>;
+}
+
 export interface RawEditorOptions {
   file: string;
   text: string;
@@ -70,6 +77,7 @@ export type Overlay =
   | { kind: 'palette'; actions: PaletteAction[] }
   | { kind: 'search'; results: SearchResult[] }
   | { kind: 'message'; options: MessageOptions }
+  | { kind: 'profile-diff'; options: ProfileDiffOptions }
   | { kind: 'raw'; options: RawEditorOptions };
 
 export interface UiApi {
@@ -77,12 +85,20 @@ export interface UiApi {
   confirm(options: ConfirmOptions): void;
   diff(options: DiffDialogOptions): void;
   message(options: MessageOptions): void;
+  profileDiff(options: ProfileDiffOptions): void;
   palette(actions: PaletteAction[]): void;
   search(results: SearchResult[]): void;
   toast(message: string, kind?: MessageKind): void;
   close(): void;
   refresh(): Promise<void>;
   navigate(section: string): void;
+}
+
+export interface LiveState {
+  status: 'off' | 'connecting' | 'connected' | 'reconnecting' | 'stopped';
+  events: number;
+  lastEventAt?: string;
+  lastType?: string;
 }
 
 export interface ScreenProps {
@@ -93,4 +109,5 @@ export interface ScreenProps {
   width: number;
   height: number;
   theme: import('./theme').Theme;
+  live: LiveState;
 }

@@ -98,9 +98,9 @@ research task and must be closed (with evidence) before the dependent module sta
 | Q-01 | TUI framework | **Closed** | Ink 8 + React 19; see [COMPATIBILITY.md §5](./COMPATIBILITY.md#5-tui-framework-decision) |
 | Q-02 | Config locations, scopes, precedence | **Closed for 2.5.1** | `debug config` ordered sources; user + project `opencode.json`/`.opencode`; see [COMPATIBILITY.md §3](./COMPATIBILITY.md#3-configuration-feature-matrix) |
 | Q-03 | JSONC-preserving parser | **Closed** | `jsonc-parser` CST edits, verified by comment/unknown-key/BOM/CRLF tests |
-| Q-04 | Runtime sessions / agent lifecycle | **Partial** | Sessions via `session list`; parent/child and live events not verified |
-| Q-05 | Per-agent interrupt | **Open** | `input.intercept` unverified; Smart Interrupt stays disabled |
-| Q-06 | Authoritative model metadata | **Partial** | Model ids from `opencode models`; pricing/usage from `opencode stats`; no static catalog |
+| Q-04 | Runtime sessions / agent lifecycle | **Closed** | `/api/session` + `parentID`, `/api/event` SSE, `session.interrupt` verified on 2.5.1 |
+| Q-05 | Per-agent interrupt | **Partial** | Session-scoped interrupt verified; per-agent interrupt and TUI input interception are not exposed |
+| Q-06 | Authoritative model metadata | **Partial** | Model ids from `opencode models`; per-model usage from `stats --models`; no static catalog |
 | Q-07 | Provider auth mechanism | **Open** | Deliberately not inspected; auth store is never read |
 | Q-08 | Schema export | **Partial** | `opencode.ai/config.json` + `/v2/cli.json` fetched; targeted validation implemented |
 | Q-09 | Package/repo naming | **Partial** | npm `opencode-configurator@0.1.0` published 2026-12-14 (`latest`); placeholder `0.0.0-stage` remains. Repository name and trademark check still open |

@@ -7,7 +7,7 @@ and inspect your OpenCode environment from one TUI, without hand-editing JSON or
 changed.
 
 ```
-╭─ OpenCode Configurator v0.1.0 ─────────── OpenCode v2.5.1 ● healthy ─╮
+╭─ OpenCode Configurator v0.2.0 ─────────── OpenCode v2.5.1 ● healthy ─╮
 │ Sections        │ Dashboard                                        │
 │ › Dashboard     │ Environment                                      │
 │   Providers     │  OpenCode         v2.5.1                         │
@@ -23,7 +23,7 @@ changed.
  ↑/↓ sections · tab focus · / search · : palette · ? help · q quit
 ```
 
-**Status:** v0.1.0 — verified against OpenCode **2.5.1** on macOS. Linux/Windows are implemented
+**Status:** v0.2.0 — verified against OpenCode **2.5.1** on macOS. Linux/Windows are implemented
 but not yet verified end-to-end. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for an
 honest feature-by-feature status, and [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for evidence.
 
@@ -74,7 +74,7 @@ npm install -g opencode-configurator
 opencode-configurator
 ```
 
-Published as `opencode-configurator@0.1.0` (`latest`). An older placeholder `0.0.0-stage` remains on the registry; ignore it. See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+`0.1.0` is published on npm (`latest`). This repository is now `0.2.0`; publish it when ready. An older placeholder `0.0.0-stage` remains on the registry; ignore it. See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 ---
 
@@ -82,20 +82,22 @@ Published as `opencode-configurator@0.1.0` (`latest`). An older placeholder `0.0
 
 | Area | What you can do |
 |---|---|
-| Dashboard | Version, config files, default model, counts, health, recent changes |
+| Dashboard | Version, config files, default model, counts, running sessions, health, recent changes |
 | Providers | List, add, edit, remove, choose default model |
 | Models | Search, set default, assign to an agent, add/remove custom entries |
 | Agents | Create, edit overrides, delete, duplicate, assign model, export |
+| Sessions & subagents | Live tree from `parentID`, real status/duration/tokens/cost, latest output |
+| Session controls | Interrupt one or all, switch model, switch agent |
 | MCP servers | Add local/remote, edit, enable/disable, duplicate, remove, view status |
-| Plugins | Discover, add/remove config entries, inspect source |
-| Skills | Browse and preview instructions (read-only by design) |
+| Plugins | Discover, install/remove/update/check packages, edit config entries |
+| Skills | Browse, preview, import folders, remove to backup |
 | Commands | Create, edit, duplicate, delete, preview templates |
 | Permissions | Add/edit/remove rules; weakening is high-risk and confirmed |
 | Keybindings | Add/edit/remove, conflict detection |
 | Themes | Set OpenCode theme name/mode or reset |
-| Profiles | Snapshot config, apply with rollback, export redacted, import |
+| Profiles | Snapshot config, per-file diff, apply with rollback, export redacted, import |
 | Backups | Automatic before every write, manual snapshots, restore, history |
-| Usage | Tokens, cost provenance, tool reliability from OpenCode |
+| Usage | Date range, tokens, per-model breakdown, tool reliability, cost provenance |
 | Diagnostics | Parse/schema/env/model/MCP/plugin checks with explanations |
 | Raw editor | In-TUI JSON/JSONC editor with validation and diff preview |
 | Search & palette | `/` search and `:` command palette across the app |
@@ -132,13 +134,13 @@ Guarantees:
 
 | OpenCode | Config | Runtime | Status |
 |---|---|---|---|
-| **2.5.1** | ✅ | ⚠️ sessions + usage + MCP status | verified on macOS |
+| **2.5.1** | ✅ | ✅ sessions, hierarchy, SSE, interrupt, usage | verified on macOS |
 | other versions | ⚠️ config editing | unknown | explicit warning |
 
-Verified integration points (OpenCode 2.5.1): `--version`, `debug paths`, `debug config`,
-`debug agents`, `models`, `mcp list`, `plugin list`, `session list`, `stats --json`, and the
-published `config.json` / `v2/cli.json` schemas. See
-[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+Verified integration points (OpenCode 2.5.1): the CLI surface, the published
+`config.json` / `v2/cli.json` schemas, and the v2 HTTP API (`/api/session`,
+`/api/session/active`, `/api/session/{id}/message`, `/api/session/{id}/interrupt`,
+`/api/event` SSE). See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 ---
 

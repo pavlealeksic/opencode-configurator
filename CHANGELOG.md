@@ -3,6 +3,33 @@
 All notable changes to OpenCode Configurator are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
+## [0.2.0] — 2026-12-14
+
+### Added
+
+- Live sessions and subagents from the verified v2 API:
+  - real hierarchy from `Session.Info.parentID`
+  - active status from `GET /api/session/active`
+  - durations, tokens, cost, agent, model and working directory
+  - latest assistant output, session interrupt and interrupt-all
+  - switch session model and switch session agent
+- SSE live updates via `GET /api/event`, with reconnect/backoff and debounced refresh.
+- Plugin lifecycle: install, remove, check and update through `opencode plugin …`.
+- Skill lifecycle: folder import and remove-to-backup; existing skills are backed up, never silently overwritten.
+- Usage: date-range filter, per-model breakdown, active days/streak.
+- Provider auth status from `opencode auth list` and provider package editing.
+- Per-file profile diff viewer with apply-all confirmation and rollback.
+
+### Changed
+
+- Runtime capability matrix is now verified: sessions, hierarchy, events, interrupt and usage.
+- Capability notes and docs updated with the `/openapi.json` evidence.
+
+### Fixed
+
+- Interrupt requests are never sent to a session OpenCode does not report as running.
+- Session silence is never treated as completion.
+
 ## [0.1.0] — 2026-12-14
 
 First working implementation, verified against OpenCode 2.5.1 on macOS. Published to npm as `0.1.0`.

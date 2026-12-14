@@ -29,7 +29,7 @@ only when the evidence column points to a command, schema, or test that was actu
 
 | OpenCode | OS | Config | Runtime | Evidence |
 |---|---|---|---|---|
-| **2.5.1** | macOS (darwin), Node 26 | ✅ | ⚠️ partial | `opencode --version`, `debug paths`, `debug config`, `debug agents`, `models`, `mcp list`, `plugin list`, `session list`, `stats --json`; schemas fetched 2026-12-14 |
+| **2.5.1** | macOS (darwin), Node 26 | ✅ | ✅ sessions, hierarchy, SSE events, interrupt, usage | CLI + `/openapi.json` + `opencode api`; schemas fetched 2026-12-14 |
 | any other | — | ⚠️ config-only | unknown | capability probe returns `unknown` |
 
 Legend: ✅ verified · ⚠️ partial · ❌ unsupported · ⬜ unverified
@@ -84,14 +84,14 @@ tool activity are **not verified** and the UI says so.
 | `config.discover` | CLI + files | ✅ | `opencode debug config` ordered sources | filesystem conventions |
 | `config.write` | own engine | ✅ | unit + integration tests | — |
 | `config.schema` | HTTP schema | ✅ | `https://opencode.ai/config.json`, `https://opencode.ai/v2/cli.json` | targeted semantic checks |
-| `runtime.sessions` | CLI | ✅ | `opencode session list` | subagent screen empty state |
-| `runtime.events` | — | ⬜ | not probed | no live updates |
-| `runtime.agent.hierarchy` | — | ⬜ | `session list` has no parent/child data | flat session list |
-| `runtime.agent.interrupt` | — | ⬜ | not probed | controls disabled |
-| `runtime.agent.retry` | — | ⬜ | not probed | disabled |
-| `runtime.tool.activity` | — | ⬜ | not probed | activity hidden |
-| `runtime.usage` | CLI | ✅ | `opencode stats --json --all` | usage empty state |
-| `auth.status` | — | ⬜ | not probed; auth store not read | status `unknown` |
+| `runtime.sessions` | M4 | ✅ | `GET /api/session`, `GET /api/session/active` | `session list` fallback |
+| `runtime.events` | M6 | ✅ | `GET /api/event` SSE frames (`server.connected`, `session.status`, …) | reconnect with backoff |
+| `runtime.agent.hierarchy` | M4 | ✅ | `Session.Info.parentID` | flat list if absent |
+| `runtime.agent.interrupt` | M4 | ✅ | `POST /api/session/{id}/interrupt` (session-scoped) | control disabled |
+| `runtime.agent.retry` | — | ❌ | no endpoint in OpenAPI | button not offered |
+| `runtime.tool.activity` | M6 | ✅ | `session.tool.*` events exist | totals only in UI |
+| `runtime.usage` | CLI | ✅ | `opencode stats --json --all --models --cost --tools` | usage empty state |
+| `auth.status` | CLI | ✅ | `opencode auth list` (names/methods only) | status `unknown` |
 | `mcp.connectivity` | CLI | ✅ | `opencode mcp list` | "unverified" |
 | `plugin.errors` | — | ⬜ | `plugin list` only | discovery only |
 | `input.intercept` | — | ⬜ | not probed | Smart Interrupt explains limitation |
@@ -168,7 +168,13 @@ $ opencode models           # 62 model ids
 $ opencode mcp list         # ✓ 21st connected, ✓ dart connected
 $ opencode plugin list      # local plugins
 $ opencode session list     # top-level sessions
-$ opencode stats --json --all
+$ opencode stats --json --all --models --cost --tools
+$ opencode auth list
+$ opencode api GET /openapi.json
+$ opencode api GET /api/session
+$ opencode api GET /api/session/active
+$ opencode api GET /api/session/<id>/message --param limit=20 --param order=desc
+$ opencode api POST /api/session/<completed-id>/interrupt   # {"interrupted":false}
 ```
 
 Schemas:
@@ -199,7 +205,7 @@ discovery by name. This is covered by an integration test.
 - Tested OpenCode: 2.5.1
 - Minimum targeted: 2.5.1
 - Config features: full for verified keys
-- Runtime features: sessions, usage, MCP status
+- Runtime features: sessions, hierarchy, SSE events, interrupt, model/agent switch, usage
 - Known limitations: no live events/hierarchy/interrupt
 - Deprecated: none
 ```

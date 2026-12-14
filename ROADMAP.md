@@ -9,9 +9,9 @@ Detailed phases and exit criteria: [docs/ROADMAP.md](docs/ROADMAP.md).
 | 0 — Research | Done for OpenCode 2.5.1 on macOS |
 | 1 — Core configurator | Done |
 | 2 — Configuration modules | Substantially done |
-| 3 — Workflow customization | Partial |
-| 4 — Runtime & subagents | Partial (sessions only) |
-| 5 — Analytics & diagnostics | Partial |
+| 3 — Workflow customization | Partial (wizard, themes depth) |
+| 4 — Runtime & subagents | Done (live tree, events, interrupt, switch) |
+| 5 — Analytics & diagnostics | Partial (usage done; repair assistant missing) |
 | 6 — Public release | Not started |
 
 ## Next

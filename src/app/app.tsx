@@ -2,6 +2,7 @@ import { Box, Text, useApp, useInput, useWindowSize } from 'ink';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { loadEnvironment, type Environment } from './environment';
 import { previewText } from './actions';
+import { EventStream, isSessionMutation } from '../core/opencode/event-stream';
 import { SECTIONS } from './nav';
 import { runDiagnostics } from '../core/diagnostics/checks';
 import { commandEntries } from '../core/config/selectors';
@@ -16,10 +17,10 @@ import { SmartInterruptScreen, SubagentsScreen, UsageScreen } from '../modules/r
 import { BackupsScreen, DiagnosticsScreen, ProfilesScreen, SettingsScreen } from '../modules/system';
 import { HealthDot, KeyHints, List, Panel, Spinner } from '../ui/components';
 import { OverlayHost } from '../ui/overlays';
-import type { MessageKind, Overlay, UiApi } from '../ui/types';
+import type { LiveState, MessageKind, Overlay, UiApi } from '../ui/types';
 import { makeTheme } from '../ui/theme';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 
 interface Toast {
   message: string;
@@ -35,6 +36,7 @@ function Screen(props: {
   width: number;
   height: number;
   theme: ReturnType<typeof makeTheme>;
+  live: LiveState;
 }): React.ReactElement {
   const common = {
     env: props.env,
@@ -44,6 +46,7 @@ function Screen(props: {
     width: props.width,
     height: props.height,
     theme: props.theme,
+    live: props.live,
   };
   switch (props.id) {
     case 'providers':
@@ -100,6 +103,8 @@ export function App(props: { services: Services }): React.ReactElement {
     return index >= 0 ? index : 0;
   });
   const [armed, setArmed] = useState(false);
+  const [live, setLive] = useState<LiveState>({ status: 'off', events: 0 });
+  const liveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const armTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const theme = makeTheme(services.settings.theme, Boolean(process.env.NO_COLOR) || process.env.TERM === 'dumb');
@@ -133,6 +138,37 @@ export function App(props: { services: Services }): React.ReactElement {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const runtimeEvents = env?.capabilities.capabilities['runtime.events'];
+  useEffect(() => {
+    const executable = env?.installation.executable;
+    if (!executable || runtimeEvents !== 'supported') {
+      setLive({ status: 'off', events: 0 });
+      return;
+    }
+    const stream = new EventStream({
+      executable,
+      cwd: env.cwd,
+      onEvent: (event) => {
+        setLive((previous) => ({
+          status: 'connected',
+          events: previous.events + 1,
+          lastEventAt: new Date().toISOString(),
+          lastType: event.type,
+        }));
+        if (isSessionMutation(event.type)) {
+          if (liveTimer.current) clearTimeout(liveTimer.current);
+          liveTimer.current = setTimeout(() => void reload(), 800);
+        }
+      },
+      onStatus: (status) => setLive((previous) => ({ ...previous, status })),
+    });
+    stream.start();
+    return () => {
+      if (liveTimer.current) clearTimeout(liveTimer.current);
+      stream.stop();
+    };
+  }, [env?.installation.executable, env?.cwd, runtimeEvents, reload]);
+
   const showToast = useCallback((message: string, kind: MessageKind = 'info') => setToast({ message, kind }), []);
   const close = useCallback(() => setOverlay(null), []);
 
@@ -150,6 +186,7 @@ export function App(props: { services: Services }): React.ReactElement {
     confirm: (options) => setOverlay({ kind: 'confirm', options }),
     diff: (options) => setOverlay({ kind: 'diff', options }),
     message: (options) => setOverlay({ kind: 'message', options }),
+    profileDiff: (options) => setOverlay({ kind: 'profile-diff', options }),
     palette: (actions) => setOverlay({ kind: 'palette', actions }),
     search: (results) => setOverlay({ kind: 'search', results }),
     toast: showToast,
@@ -351,6 +388,7 @@ export function App(props: { services: Services }): React.ReactElement {
               width={contentWidth}
               height={mainHeight}
               theme={theme}
+              live={live}
             />
           ) : null}
         </Box>
@@ -376,6 +414,7 @@ export function App(props: { services: Services }): React.ReactElement {
           />
         )}
         <Text color={theme.dim}>
+          {live.status === 'connected' ? 'live ●  ' : live.status === 'reconnecting' ? 'live ○  ' : ''}
           {loading ? 'refreshing…' : env ? `${env.discovery.files.filter((file) => file.exists).length} config files` : ''}
         </Text>
       </Box>

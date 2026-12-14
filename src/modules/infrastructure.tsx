@@ -1,10 +1,13 @@
 import { Box, Text } from 'ink';
+import path from 'node:path';
 import React from 'react';
 import { previewChange } from '../app/actions';
 import { displayPath, docFor, fileContainingMcp, mcpBase, sectionName, userFile } from '../app/edits';
 import type { Environment } from '../app/environment';
 import { isPlainObject, mcpIsEnabled, pluginEntries } from '../core/config/selectors';
 import { readSkillInstructions } from '../core/skills/discover';
+import { importSkill, removeSkill } from '../core/skills/manage';
+import { pluginAdd, pluginCheck, pluginRemove, pluginUpdate } from '../core/opencode/plugin-actions';
 import type { ConfigFile } from '../core/config/types';
 import { Browser } from '../ui/browser';
 import { Field } from '../ui/components';
@@ -259,6 +262,78 @@ export function PluginsScreen(props: ScreenProps): React.ReactElement {
     });
   };
 
+  const executable = env.installation.executable;
+  const runPluginAction = (title: string, action: () => Promise<{ ok: boolean; output: string }>): void => {
+    void (async () => {
+      try {
+        const result = await action();
+        ui.message({ title, lines: result.output.split('\n').slice(-(Math.max(6, height - 8))) });
+        await ui.refresh();
+      } catch (error) {
+        ui.toast(String(error), 'error');
+      }
+    })();
+  };
+
+  const install = (): void => {
+    if (!executable) {
+      ui.toast('OpenCode is unavailable.', 'error');
+      return;
+    }
+    ui.form({
+      title: 'Install plugin package',
+      note: 'Runs `opencode plugin add <spec>`. Only install packages you trust.',
+      fields: [{ name: 'spec', label: 'Package specifier', required: true, placeholder: '@scope/plugin@1.2.3' }],
+      onSubmit: (values) => {
+        const spec = values.spec ?? '';
+        ui.confirm({
+          title: 'Install plugin',
+          danger: true,
+          message: `Run \`opencode plugin add ${spec}\`? This installs third-party code and updates global configuration.`,
+          confirmLabel: 'install',
+          onConfirm: () => runPluginAction('Plugin install', () => pluginAdd(executable, env.cwd, spec)),
+        });
+      },
+    });
+  };
+
+  const updatePlugins = (): void => {
+    if (!executable) return;
+    ui.form({
+      title: 'Update plugins',
+      fields: [{ name: 'target', label: 'Target (optional)', placeholder: 'omit to update all' }],
+      onSubmit: (values) => {
+        const target = values.target?.trim() || undefined;
+        ui.confirm({
+          title: 'Update plugins',
+          message: target ? `Run \`opencode plugin update ${target}\`?` : 'Run `opencode plugin update` for all outdated plugins?',
+          confirmLabel: 'update',
+          onConfirm: () => runPluginAction('Plugin update', () => pluginUpdate(executable, env.cwd, target)),
+        });
+      },
+    });
+  };
+
+  const checkPlugins = (): void => {
+    if (!executable) return;
+    runPluginAction('Plugin check', () => pluginCheck(executable, env.cwd));
+  };
+
+  const removePackage = (plugin: { id: string; source: string; local: boolean } | undefined): void => {
+    if (!plugin || !executable) return;
+    if (plugin.local) {
+      ui.toast('Local plugins are removed by editing the config entry, not by the package command.', 'warning');
+      return;
+    }
+    ui.confirm({
+      title: 'Remove plugin package',
+      danger: true,
+      message: `Run \`opencode plugin remove ${plugin.source}\`? The package files are not deleted.`,
+      confirmLabel: 'remove',
+      onConfirm: () => runPluginAction('Plugin removal', () => pluginRemove(executable, env.cwd, plugin.source)),
+    });
+  };
+
   return (
     <Browser<import('../core/opencode/probes').PluginInfo>
       title="Plugins"
@@ -281,7 +356,11 @@ export function PluginsScreen(props: ScreenProps): React.ReactElement {
         </Box>
       )}
       actions={[
-        { key: 'a', label: 'add source', run: add },
+        { key: 'i', label: 'install', run: install },
+        { key: 'u', label: 'update', run: updatePlugins },
+        { key: 'c', label: 'check', run: checkPlugins },
+        { key: 'p', label: 'remove pkg', run: (plugin) => removePackage(plugin) },
+        { key: 'a', label: 'add entry', run: add },
         { key: 'd', label: 'remove entry', run: (plugin) => remove(plugin) },
         { key: 't', label: 'details', run: (plugin) => explain(plugin) },
       ]}
@@ -296,7 +375,7 @@ export function PluginsScreen(props: ScreenProps): React.ReactElement {
 }
 
 export function SkillsScreen(props: ScreenProps): React.ReactElement {
-  const { env, ui, active, theme, width, height } = props;
+  const { env, services, ui, active, theme, width, height } = props;
 
   const view = (skill: { name: string; path: string; description?: string } | undefined): void => {
     if (!skill) return;
@@ -311,6 +390,51 @@ export function SkillsScreen(props: ScreenProps): React.ReactElement {
         ui.toast(String(error), 'error');
       }
     })();
+  };
+
+  const skillsRootFor = (skill: { source: 'user' | 'project' }): string =>
+    skill.source === 'project' ? path.join(env.cwd, '.opencode', 'skills') : path.join(env.discovery.configDir, 'skills');
+
+  const importOne = (): void => {
+    ui.form({
+      title: 'Import skill folder',
+      note: 'Copies a folder containing SKILL.md into the skills directory. Existing folders are backed up, not overwritten.',
+      fields: [{ name: 'path', label: 'Source folder', required: true, placeholder: '~/skills/my-skill' }],
+      onSubmit: (values) => {
+        void (async () => {
+          try {
+            const result = await importSkill(
+              values.path ?? '',
+              path.join(env.discovery.configDir, 'skills'),
+              path.join(services.paths.home, 'skill-backups'),
+            );
+            ui.toast(`Imported ${result.name}${result.backup ? ' (previous version backed up)' : ''}`, 'success');
+            await ui.refresh();
+          } catch (error) {
+            ui.toast(String(error), 'error');
+          }
+        })();
+      },
+    });
+  };
+
+  const removeOne = (skill: { name: string; path: string; source: 'user' | 'project' } | undefined): void => {
+    if (!skill) return;
+    ui.confirm({
+      title: 'Remove skill',
+      danger: true,
+      message: `Move skill "${skill.name}" out of the skills directory? It is backed up under the Configurator data folder, not deleted.`,
+      confirmLabel: 'remove',
+      onConfirm: async () => {
+        const backup = await removeSkill(
+          path.dirname(skill.path),
+          skillsRootFor(skill),
+          path.join(services.paths.home, 'skill-backups'),
+        );
+        ui.toast(`Moved to ${displayPath(backup)}`, 'success');
+        await ui.refresh();
+      },
+    });
   };
 
   return (
@@ -332,12 +456,16 @@ export function SkillsScreen(props: ScreenProps): React.ReactElement {
           </Box>
           <Box marginTop={1}>
             <Text color={theme.dim} wrap="wrap">
-              Skills are read-only here. The Configurator never deletes or overwrites a user-created skill.
+              Imports copy into the skills directory; removals move the folder to a backup. Nothing is deleted permanently.
             </Text>
           </Box>
         </Box>
       )}
-      actions={[{ key: 'v', label: 'view', run: (skill) => view(skill) }]}
+      actions={[
+        { key: 'a', label: 'import', run: importOne },
+        { key: 'd', label: 'remove', run: (skill) => removeOne(skill) },
+        { key: 'v', label: 'view', run: (skill) => view(skill) },
+      ]}
       emptyTitle="No skills found"
       emptyHint="Add a skill folder with a SKILL.md in the OpenCode skills directory."
       active={active}

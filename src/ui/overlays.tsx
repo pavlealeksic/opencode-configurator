@@ -488,6 +488,8 @@ export function OverlayHost(props: {
       return <SearchOverlay results={overlay.results} theme={theme} height={height} onPick={onNavigate} onClose={onClose} />;
     case 'message':
       return <MessageOverlay options={overlay.options} theme={theme} onClose={onClose} />;
+    case 'profile-diff':
+      return <ProfileDiffOverlay options={overlay.options} theme={theme} width={width} height={height} onClose={onClose} />;
     case 'raw':
       return <RawEditorOverlay options={overlay.options} theme={theme} width={width} height={height} onClose={onClose} />;
     default:
@@ -627,6 +629,107 @@ export function RawEditorOverlay(props: {
         <Text color={theme.dim} wrap="truncate">
           ctrl+s validate & preview · esc cancel · arrows move · enter newline · tab indent
         </Text>
+      </Box>
+    </Panel>
+  );
+}
+
+export function ProfileDiffOverlay(props: {
+  options: import('./types').ProfileDiffOptions;
+  theme: Theme;
+  width: number;
+  height: number;
+  onClose: () => void;
+}): React.ReactElement {
+  const { options, theme, width, height, onClose } = props;
+  const [fileIndex, setFileIndex] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [armed, setArmed] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  const preview = options.previews[fileIndex];
+  const visible = Math.max(3, height - 12);
+  const rows = preview?.diff.rows ?? [];
+  const changedFiles = options.previews.filter((entry) => entry.diff.added > 0 || entry.diff.removed > 0);
+
+  useInput((input, key) => {
+    if (busy) return;
+    if (key.escape || input === 'n') {
+      onClose();
+      return;
+    }
+    if (key.leftArrow) {
+      setFileIndex((current) => Math.max(0, current - 1));
+      setOffset(0);
+      setArmed(false);
+      return;
+    }
+    if (key.rightArrow) {
+      setFileIndex((current) => Math.min(options.previews.length - 1, current + 1));
+      setOffset(0);
+      setArmed(false);
+      return;
+    }
+    if (key.downArrow) setOffset((current) => Math.min(current + 1, Math.max(0, rows.length - visible)));
+    if (key.upArrow) setOffset((current) => Math.max(0, current - 1));
+    if (input === 'y') {
+      if (!armed) {
+        setArmed(true);
+        return;
+      }
+      setBusy(true);
+      void (async () => {
+        try {
+          await options.apply();
+          onClose();
+        } catch (caught) {
+          setError(errorMessage(caught));
+          setBusy(false);
+        }
+      })();
+    }
+  });
+
+  return (
+    <Panel title={options.title} theme={theme} width={Math.max(50, Math.min(width - 2, 130))} height={height} focused>
+      <Box flexDirection="column">
+        <Text color={theme.dim} wrap="truncate">
+          {options.previews.length} file(s) · {changedFiles.length} would change · ←/→ file · ↑/↓ scroll
+        </Text>
+        <Text color={theme.accent} wrap="truncate">
+          {fileIndex + 1}/{options.previews.length} {preview?.file}
+        </Text>
+        {preview ? (
+          <Text>
+            <Text color={theme.success}>+{preview.diff.added}</Text> <Text color={theme.error}>-{preview.diff.removed}</Text>{' '}
+            <Text color={theme.warning}>risk: {preview.diff.risk}</Text> <Text color={theme.dim}>{preview.diff.summary}</Text>
+          </Text>
+        ) : null}
+        {options.note ? <Text color={theme.warning} wrap="wrap">{options.note}</Text> : null}
+        <Box flexDirection="column" height={visible} overflow="hidden">
+          {rows.slice(offset, offset + visible).map((row, index) => (
+            <Text
+              key={`${offset + index}-${row.type}`}
+              wrap="truncate"
+              color={row.type === 'add' ? theme.success : row.type === 'remove' ? theme.error : theme.dim}
+            >
+              {row.type === 'add' ? '+' : row.type === 'remove' ? '-' : ' '}
+              {row.oldLine ?? row.newLine ?? ''} {row.text}
+            </Text>
+          ))}
+          {rows.length === 0 ? <Text color={theme.dim}>No changes in this file.</Text> : null}
+        </Box>
+        {armed ? <Text color={theme.error}>This applies every file. Press y again to confirm.</Text> : null}
+        {error ? <Text color={theme.error}>✗ {error}</Text> : null}
+        <KeyHints
+          theme={theme}
+          hints={[
+            ['y', busy ? 'applying…' : armed ? 'confirm apply all' : 'review'],
+            ['n / esc', 'cancel'],
+            ['←/→', 'file'],
+            ['↑/↓', 'scroll'],
+          ]}
+        />
       </Box>
     </Panel>
   );

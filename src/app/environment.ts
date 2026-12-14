@@ -15,10 +15,12 @@ import {
   type McpServerConfig,
 } from '../core/config/selectors';
 import type { ConfigFile, LoadedDocument, SourceEntry } from '../core/config/types';
+import { OpenCodeApi, type ActiveSession, type RuntimeSession } from '../core/opencode/api';
 import { capabilitiesFor, type CapabilityReport } from '../core/opencode/capabilities';
 import { detectInstallation, type InstallationInfo } from '../core/opencode/installation';
 import {
   probeAgents,
+  probeAuth,
   probeConfigSources,
   probeMcp,
   probeModels,
@@ -26,6 +28,7 @@ import {
   probeSessions,
   probeStats,
   type AgentInfo,
+  type AuthEntry,
   type McpStatus,
   type PluginInfo,
   type SessionInfo,
@@ -45,6 +48,7 @@ export interface ProviderView {
   env: string[];
   configured: boolean;
   isDefault: boolean;
+  auth?: AuthEntry;
 }
 
 export interface McpView {
@@ -54,6 +58,24 @@ export interface McpView {
   file?: string;
   status?: McpStatus;
   statusKnown: boolean;
+}
+
+export type SessionStatus = 'running' | 'retry' | 'idle' | 'completed' | 'failed' | 'interrupted' | 'unknown';
+
+export interface SessionView {
+  id: string;
+  parentID?: string;
+  title: string;
+  agent?: string;
+  model?: string;
+  status: SessionStatus;
+  outcome?: 'succeeded' | 'failed' | 'interrupted';
+  created: number;
+  updated: number;
+  durationMs?: number;
+  tokens?: RuntimeSession['tokens'];
+  cost?: number;
+  directory?: string;
 }
 
 export interface Environment {
@@ -70,12 +92,15 @@ export interface Environment {
   mcp: McpView[];
   plugins: PluginInfo[];
   skills: Array<{ name: string; description?: string; path: string; source: 'user' | 'project' }>;
-  sessions: SessionInfo[];
+  sessions: SessionView[];
+  active: Record<string, ActiveSession>;
+  auth: AuthEntry[];
   usage: UsageSummary | null;
   history: HistoryEntry[];
   backups: BackupEntry[];
   capabilities: CapabilityReport;
   probeErrors: Array<{ name: string; message: string }>;
+  api?: OpenCodeApi;
 }
 
 function modelRef(value: unknown): string | undefined {
@@ -98,18 +123,34 @@ function findFileForMcp(files: ConfigFile[], documents: Map<string, LoadedDocume
   return undefined;
 }
 
+function normalizeAuthName(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 function providerViews(
   config: Record<string, unknown>,
   models: string[],
   defaultModelId: string | undefined,
+  auth: AuthEntry[],
 ): ProviderView[] {
   const byId = new Map<string, ProviderView>();
+  const authBy = new Map(auth.map((entry) => [normalizeAuthName(entry.name), entry]));
+
   for (const model of models) {
     const [providerId] = model.split('/');
     if (!providerId) continue;
     const existing = byId.get(providerId);
     if (existing) existing.models.push(model);
-    else byId.set(providerId, { id: providerId, models: [model], env: [], configured: false, isDefault: false });
+    else {
+      byId.set(providerId, {
+        id: providerId,
+        models: [model],
+        env: [],
+        configured: false,
+        isDefault: false,
+        ...(authBy.get(normalizeAuthName(providerId)) ? { auth: authBy.get(normalizeAuthName(providerId)) } : {}),
+      });
+    }
   }
 
   for (const provider of providerEntries(config)) {
@@ -120,10 +161,14 @@ function providerViews(
     const declaredModels = provider.config.models && typeof provider.config.models === 'object'
       ? Object.keys(provider.config.models as Record<string, unknown>).map((model) => `${provider.name}/${model}`)
       : [];
+    const authEntry =
+      authBy.get(normalizeAuthName(provider.name)) ??
+      (typeof provider.config.name === 'string' ? authBy.get(normalizeAuthName(provider.config.name)) : undefined);
     if (existing) {
       existing.configured = true;
       existing.env = env;
       if (typeof provider.config.name === 'string') existing.name = provider.config.name;
+      if (authEntry) existing.auth = authEntry;
       for (const model of declaredModels) if (!existing.models.includes(model)) existing.models.push(model);
     } else {
       byId.set(provider.name, {
@@ -133,6 +178,7 @@ function providerViews(
         env,
         configured: true,
         isDefault: false,
+        ...(authEntry ? { auth: authEntry } : {}),
       });
     }
   }
@@ -146,21 +192,89 @@ function providerViews(
   return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
 }
 
+/** Map the verified API shape to a display model. Silence never becomes "running". */
+export function toSessionView(
+  session: RuntimeSession,
+  active: Record<string, ActiveSession>,
+  now = Date.now(),
+): SessionView {
+  const activeEntry = active[session.id];
+  let status: SessionStatus;
+  if (activeEntry) status = activeEntry.type === 'retry' ? 'retry' : 'running';
+  else if (session.outcome === 'failed') status = 'failed';
+  else if (session.outcome === 'interrupted') status = 'interrupted';
+  else if (session.outcome === 'succeeded') status = 'completed';
+  else if (session.time) status = 'idle';
+  else status = 'unknown';
+
+  const end = session.time.idle ?? session.time.updated;
+  const durationMs =
+    status === 'running' || status === 'retry'
+      ? Math.max(0, now - (session.time.busy ?? session.time.created))
+      : Math.max(0, end - session.time.created);
+
+  return {
+    id: session.id,
+    ...(session.parentID ? { parentID: session.parentID } : {}),
+    title: session.title?.trim() || session.id,
+    ...(session.agent ? { agent: session.agent } : {}),
+    ...(session.model ? { model: `${session.model.providerID}/${session.model.id}` } : {}),
+    status,
+    ...(session.outcome ? { outcome: session.outcome } : {}),
+    created: session.time.created,
+    updated: session.time.updated,
+    durationMs,
+    ...(session.tokens ? { tokens: session.tokens } : {}),
+    ...(typeof session.cost === 'number' ? { cost: session.cost } : {}),
+    ...(session.location?.directory ? { directory: session.location.directory } : {}),
+  };
+}
+
+function fallbackSession(session: SessionInfo): SessionView {
+  return {
+    id: session.id,
+    title: session.title,
+    status: 'unknown',
+    created: 0,
+    updated: 0,
+  };
+}
+
 export async function loadEnvironment(services: Services, options: { cwd?: string } = {}): Promise<Environment> {
   const cwd = path.resolve(options.cwd ?? process.cwd());
   const installation = await detectInstallation(services.settings.opencodePath, { cwd });
   const context = { executable: installation.executable, cwd };
+  const api =
+    installation.available && installation.executable
+      ? new OpenCodeApi(installation.executable, cwd)
+      : undefined;
 
-  const [sourcesProbe, agentsProbe, modelsProbe, mcpProbe, pluginsProbe, sessionsProbe, statsProbe] =
+  const empty = { ok: false as const, value: [], error: 'OpenCode unavailable' };
+  const sessionsProbe = api
+    ? api
+        .listSessions()
+        .then((value) => ({ ok: true as const, value }))
+        .catch((error: unknown) => ({ ok: false as const, value: [] as RuntimeSession[], error: String(error) }))
+    : Promise.resolve(empty);
+  const activeProbe = api
+    ? api
+        .activeSessions()
+        .then((value) => ({ ok: true as const, value }))
+        .catch((error: unknown) => ({ ok: false as const, value: {} as Record<string, ActiveSession>, error: String(error) }))
+    : Promise.resolve({ ok: false as const, value: {} as Record<string, ActiveSession>, error: 'OpenCode unavailable' });
+
+  const [sourcesProbe, agentsProbe, modelsProbe, mcpProbe, pluginsProbe, authProbe, sessionApiProbe, activeApiProbe, statsProbe] =
     await Promise.all([
       probeConfigSources(context),
       probeAgents(context),
       probeModels(context),
       probeMcp(context),
       probePlugins(context),
-      probeSessions(context),
+      probeAuth(context),
+      sessionsProbe,
+      activeProbe,
       services.settings.usageCollection
-        ? probeStats(context)
+        ? probeStats(context, services.settings.usageDays)
         : Promise.resolve<import('../core/opencode/probes').ProbeResult<UsageSummary | null>>({ ok: true, value: null }),
     ]);
 
@@ -173,7 +287,9 @@ export async function loadEnvironment(services: Services, options: { cwd?: strin
   note('models', modelsProbe.error);
   note('mcp', mcpProbe.error);
   note('plugins', pluginsProbe.error);
-  note('sessions', sessionsProbe.error);
+  note('auth', authProbe.error);
+  note('sessions', sessionApiProbe.ok ? undefined : sessionApiProbe.error);
+  note('active sessions', activeApiProbe.ok ? undefined : activeApiProbe.error);
   note('usage', statsProbe.error);
 
   const discovery = await discoverConfig({
@@ -233,6 +349,15 @@ export async function loadEnvironment(services: Services, options: { cwd?: strin
     });
   }
 
+  let sessions: SessionView[];
+  if (sessionApiProbe.ok) {
+    sessions = sessionApiProbe.value.map((session) => toSessionView(session, activeApiProbe.value));
+  } else {
+    const fallback = await probeSessions(context);
+    sessions = fallback.ok ? fallback.value.map(fallbackSession) : [];
+    if (!fallback.ok) note('sessions (fallback)', fallback.error);
+  }
+
   const defaultModelId = defaultModel(effective);
   const mcpStatus = new Map(mcpProbe.value.map((status) => [status.name, status]));
   const mcp: McpView[] = mcpServers(effective).map((server) => ({
@@ -272,16 +397,19 @@ export async function loadEnvironment(services: Services, options: { cwd?: strin
     effective,
     cli,
     agents: agents.sort((a, b) => a.id.localeCompare(b.id)),
-    providers: providerViews(effective, modelsProbe.value, defaultModelId),
+    providers: providerViews(effective, modelsProbe.value, defaultModelId, authProbe.value),
     models: modelsProbe.value,
     mcp,
     plugins,
     skills,
-    sessions: sessionsProbe.value,
+    sessions: sessions.sort((a, b) => a.created - b.created),
+    active: activeApiProbe.value,
+    auth: authProbe.value,
     usage: statsProbe.value,
     history,
     backups,
     capabilities: capabilitiesFor(installation.version),
     probeErrors,
+    ...(api ? { api } : {}),
   };
 }
