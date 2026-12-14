@@ -33,6 +33,11 @@ asserting it.
 | Safety | every PR | Backups, redaction, atomicity, no-clobber |
 | Performance | nightly | Budgets from [ARCHITECTURE.md §11](./ARCHITECTURE.md#11-performance-budget) |
 
+**Implemented in v0.2.1:** unit (engine, secrets, profiles, backup, runtime, API, skills, plugin
+actions) and one environment integration suite with a fake OpenCode executable. UI snapshots,
+performance benchmarks and the real-OpenCode compatibility suite are planned; the current gaps
+are listed in [IMPLEMENTATION.md](./IMPLEMENTATION.md).
+
 ---
 
 ## 2. Unit tests
@@ -173,29 +178,27 @@ Regressions >20% fail the nightly build. Measurements recorded with platform and
 
 ---
 
-## 11. Commands (target)
+## 11. Commands
 
 ```bash
-npm test                 # unit + integration
-npm run test:ui          # UI snapshots
-npm run test:safety      # safety suite
-npm run test:compat      # real OpenCode (requires install)
-npm run test:perf        # benchmarks
-npm run typecheck
-npm run lint
-npm run verify           # all of the above, what CI runs
+npm test                 # vitest: unit + integration
+npm run typecheck        # tsc --noEmit
+npm run build            # tsup production bundle
+npm run verify           # typecheck + tests + build (what CI runs)
 ```
+
+Planned, not wired yet: `test:ui`, `test:safety`, `test:compat`, `test:perf`, `lint`.
 
 ---
 
 ## 12. Definition of done for a module
 
-A module is done only when:
+A module is done when:
 
 1. Unit tests cover its pure logic.
 2. Integration tests cover its read + write paths against fixtures.
-3. UI tests cover list/detail/form/preview/empty/error states.
-4. Safety tests cover its destructive actions.
-5. Docs updated (`MODULES.md`, `ARCHITECTURE.md` if contracts changed).
-6. Typecheck + lint clean.
+3. UI behavior is exercised (currently PTY smoke; snapshot tests planned).
+4. Destructive actions are previewed, confirmed and covered by a safety test.
+5. Docs updated (`MODULES.md`, `ARCHITECTURE.md`, `IMPLEMENTATION.md` if behavior changed).
+6. Typecheck + build clean.
 7. Limitations recorded in [COMPATIBILITY.md](./COMPATIBILITY.md).

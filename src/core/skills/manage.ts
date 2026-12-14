@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { AppError } from '../errors';
 import { parseFrontmatter } from './discover';
+import { expandHome } from '../paths';
 
 function isInside(child: string, parent: string): boolean {
   const relative = path.relative(path.resolve(parent), path.resolve(child));
@@ -32,7 +33,7 @@ export interface ImportedSkill {
  * into `backupRoot` first; a failed copy restores it.
  */
 export async function importSkill(sourceDir: string, skillsDir: string, backupRoot: string): Promise<ImportedSkill> {
-  const source = path.resolve(sourceDir);
+  const source = path.resolve(expandHome(sourceDir));
   let stat;
   try {
     stat = await fs.stat(source);

@@ -5,6 +5,7 @@ import { parse as parseJsonc } from 'jsonc-parser';
 import type { ConfigEngine } from '../config/engine';
 import type { ConfigDiff } from '../config/types';
 import { redact, redactText } from '../security/secrets';
+import { expandHome } from '../paths';
 
 export interface ProfileFile {
   path: string;
@@ -126,7 +127,7 @@ export async function exportProfile(dir: string, id: string, destination: string
 }
 
 export async function importProfile(dir: string, sourcePath: string): Promise<Profile> {
-  const raw = await fs.readFile(sourcePath, 'utf8');
+  const raw = await fs.readFile(expandHome(sourcePath), 'utf8');
   const parsed = JSON.parse(raw) as Profile;
   if (parsed.version !== 1 || !Array.isArray(parsed.files)) throw new Error('Not a valid profile file');
   return createProfile(dir, {

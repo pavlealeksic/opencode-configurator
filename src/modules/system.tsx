@@ -3,6 +3,7 @@ import { Box, Text, useInput } from 'ink';
 import React, { useEffect, useState } from 'react';
 import { previewChange } from '../app/actions';
 import { displayPath } from '../app/edits';
+import { redactConfigText } from '../core/security/secrets';
 import { exportProfileFile, writeExport } from '../app/export';
 import { SECTIONS } from '../app/nav';
 import type { ScreenProps } from '../ui/types';
@@ -220,9 +221,16 @@ export function BackupsScreen(props: ScreenProps): React.ReactElement {
     if (!entry) return;
     void (async () => {
       try {
-        const contents = await services.backups.readContents(entry.id);
-        const target = await writeExport(services, `backup-${entry.id}.json`, JSON.stringify({ entry, contents }, null, 2) + '\n');
-        ui.toast(`Exported to ${displayPath(target)}`, 'success');
+        const contents = (await services.backups.readContents(entry.id)).map((file) => ({
+          path: file.path,
+          content: redactConfigText(file.content),
+        }));
+        const target = await writeExport(
+          services,
+          `backup-${entry.id}.json`,
+          JSON.stringify({ entry: { ...entry, redacted: true }, contents }, null, 2) + '\n',
+        );
+        ui.toast(`Exported (secrets redacted) to ${displayPath(target)}`, 'success');
       } catch (error) {
         ui.toast(String(error), 'error');
       }

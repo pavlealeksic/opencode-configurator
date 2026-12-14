@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** Proposed — no component is implemented yet.
+**Status:** Implemented in v0.2.x; see [IMPLEMENTATION.md](./IMPLEMENTATION.md) for the current feature matrix.
 **Related:** [PRD §23](./PRD.md#23-technical-architecture) · [CONFIGURATION-ENGINE.md](./CONFIGURATION-ENGINE.md) · [OPENCODE-INTEGRATION.md](./OPENCODE-INTEGRATION.md)
 
 This document defines the system's layers, boundaries and service contracts. It is
@@ -340,7 +340,7 @@ Rules:
 
 ## 9. TUI framework decision
 
-**Unverified (Q-01).** Selection criteria, in priority order:
+**Closed (Q-01): Ink 8 + React 19.** The criteria used for the decision, in priority order:
 
 1. **Cross-platform keyboard fidelity** — Ctrl+C, Esc, alt/meta, modifier reporting on
    mac/Linux/Windows terminals.
@@ -362,7 +362,7 @@ Candidate evaluation (to be completed with a spike in Phase 0):
 | blessed / neo-blessed | Mature widgets, virtualization | Unmaintained-ish, callback style, weak TS |
 | Custom renderer | Full control | Very high cost; rejected unless others fail |
 
-The decision, with the spike code and measurements, is recorded in
+The decision and measurements are recorded in
 [COMPATIBILITY.md](./COMPATIBILITY.md#5-tui-framework-decision).
 
 ---

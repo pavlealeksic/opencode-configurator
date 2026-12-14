@@ -18,18 +18,18 @@ installation.
 | Document | What it answers | Status |
 |---|---|---|
 | [PRD.md](./PRD.md) | What are we building, for whom, and what does "done" mean? | Specification |
-| [ARCHITECTURE.md](./ARCHITECTURE.md) | How is the system structured? Layers, services, boundaries. | Proposed |
-| [CONFIGURATION-ENGINE.md](./CONFIGURATION-ENGINE.md) | How do we read, edit, validate, back up and restore config safely? | Proposed |
+| [ARCHITECTURE.md](./ARCHITECTURE.md) | How is the system structured? Layers, services, boundaries. | Implemented |
+| [CONFIGURATION-ENGINE.md](./CONFIGURATION-ENGINE.md) | How do we read, edit, validate, back up and restore config safely? | Implemented |
 | [OPENCODE-INTEGRATION.md](./OPENCODE-INTEGRATION.md) | How do we talk to OpenCode, and how do we prove an API exists? | Partially verified (2.5.1) |
-| [MODULES.md](./MODULES.md) | Specification of every configuration-facing module. | Proposed |
-| [RUNTIME-MONITORING.md](./RUNTIME-MONITORING.md) | Sessions, agents, subagents, live activity, resilience. | **Unverified — Phase 0** |
+| [MODULES.md](./MODULES.md) | Specification of every configuration-facing module. | Implemented (see IMPLEMENTATION) |
+| [RUNTIME-MONITORING.md](./RUNTIME-MONITORING.md) | Sessions, agents, subagents, live activity, resilience. | Verified (2.5.1) |
 | [SMART-INTERRUPT.md](./SMART-INTERRUPT.md) | State-aware Ctrl+C behavior and its limits. | **Unverified — Phase 0** |
 | [COMPATIBILITY.md](./COMPATIBILITY.md) | Which OpenCode versions and features are supported. | Living — 2.5.1 verified |
-| [SECURITY.md](./SECURITY.md) | Secrets, trust boundaries, local-first guarantees. | Specification |
-| [TESTING.md](./TESTING.md) | How we verify behavior, and the safety gates. | Proposed |
-| [ROADMAP.md](./ROADMAP.md) | Phases 0–6, deliverables and exit criteria. | Proposed |
+| [SECURITY.md](./SECURITY.md) | Secrets, trust boundaries, local-first guarantees. | Implemented |
+| [TESTING.md](./TESTING.md) | How we verify behavior, and the safety gates. | Implemented (unit/integration) |
+| [ROADMAP.md](./ROADMAP.md) | Phases 0–6, deliverables and exit criteria. | Living |
 | [IMPLEMENTATION.md](./IMPLEMENTATION.md) | What actually works today, and what does not. | Living |
-| [DISTRIBUTION.md](./DISTRIBUTION.md) | Packaging, naming, release and repository checklist. | Proposed |
+| [DISTRIBUTION.md](./DISTRIBUTION.md) | Packaging, naming, release and repository checklist. | 0.1.0 published; 0.2.x pending |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | How to work in this repo. | Proposed |
 
 ---
@@ -103,7 +103,7 @@ research task and must be closed (with evidence) before the dependent module sta
 | Q-06 | Authoritative model metadata | **Partial** | Model ids from `opencode models`; per-model usage from `stats --models`; no static catalog |
 | Q-07 | Provider auth mechanism | **Open** | Deliberately not inspected; auth store is never read |
 | Q-08 | Schema export | **Partial** | `opencode.ai/config.json` + `/v2/cli.json` fetched; targeted validation implemented |
-| Q-09 | Package/repo naming | **Partial** | npm `opencode-configurator@0.1.0` published 2026-12-14 (`latest`); placeholder `0.0.0-stage` remains. Repository name and trademark check still open |
+| Q-09 | Package/repo naming | **Partial** | npm `opencode-configurator@0.1.0` is `latest`; repo `0.2.1` pending publish. Placeholder `0.0.0-stage` remains. Repository name and trademark check still open |
 
 ---
 

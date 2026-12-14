@@ -34,8 +34,8 @@ only when the evidence column points to a command, schema, or test that was actu
 
 Legend: ✅ verified · ⚠️ partial · ❌ unsupported · ⬜ unverified
 
-Runtime partial means: sessions and usage are readable; live events, hierarchy, interrupt and
-tool activity are **not verified** and the UI says so.
+Runtime is verified through `opencode api`: sessions, hierarchy, SSE events, session interrupt
+and usage. Retry and TUI input interception are explicitly unsupported.
 
 ---
 

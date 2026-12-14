@@ -73,7 +73,7 @@ export class EventStream {
 
     child.stderr.on('data', () => undefined);
     child.on('error', () => undefined);
-    child.on('exit', () => {
+    child.on('close', () => {
       this.child = null;
       if (this.stopped) return;
       this.options.onStatus('reconnecting');

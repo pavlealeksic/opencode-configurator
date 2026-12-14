@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { redact, redactText, isSecretKey, looksLikeSecretValue, containsSecret } from '../../src/core/security/secrets';
+import { redact, redactConfigText, redactText, isSecretKey, looksLikeSecretValue, containsSecret } from '../../src/core/security/secrets';
 
 describe('secret handling', () => {
   it('recognizes secret-bearing keys', () => {
@@ -36,5 +36,16 @@ describe('secret handling', () => {
 
   it('does not treat env references as secret values', () => {
     expect(looksLikeSecretValue('{env:API_KEY}')).toBe(false);
+  });
+
+  it('redacts a whole JSONC document for export', () => {
+    const text = `{
+  // comment
+  "providers": { "p": { "options": { "apiKey": "literal-value", "baseURL": "https://x" } } }
+}`;
+    const exported = redactConfigText(text);
+    expect(exported).not.toContain('literal-value');
+    expect(exported).toContain('••••');
+    expect(exported).toContain('https://x');
   });
 });

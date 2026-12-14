@@ -1,3 +1,5 @@
+import { parse as parseJsonc } from 'jsonc-parser';
+
 const SECRET_KEY =
   /(^|[.\-_/])(api[-_]?key|apikey|token|secret|password|passwd|credential|credentials|authorization|auth|bearer|private[-_]?key)([.\-_/]|$)/i;
 
@@ -59,4 +61,11 @@ export function containsSecret(value: unknown, depth = 0): boolean {
   return Object.entries(value as Record<string, unknown>).some(
     ([key, entry]) => (isSecretKey(key) && entry !== undefined && entry !== null && entry !== '') || containsSecret(entry, depth + 1),
   );
+}
+
+/** Redact a whole JSON/JSONC document for export. Formatting is normalized on purpose. */
+export function redactConfigText(text: string): string {
+  const value: unknown = parseJsonc(text, undefined, { allowTrailingComma: true, allowEmptyContent: true });
+  if (value === undefined) return redactText(text);
+  return JSON.stringify(redact(value), null, 2) + '\n';
 }

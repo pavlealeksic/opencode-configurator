@@ -42,7 +42,11 @@ function statusColorKey(status: SessionView['status']): 'ok' | 'warn' | 'err' | 
 export function SubagentsScreen(props: ScreenProps): React.ReactElement {
   const { env, ui, active, theme, width, height, live } = props;
   const rows = buildSessionTree(env.sessions);
-  const running = env.sessions.filter((session) => session.status === 'running' || session.status === 'retry');
+  const running = env.sessions.filter(
+    (session) =>
+      (session.status === 'running' || session.status === 'retry') &&
+      (!session.directory || session.directory === env.cwd),
+  );
   const api = env.api;
 
   const requireApi = (): typeof api => {
@@ -79,7 +83,7 @@ export function SubagentsScreen(props: ScreenProps): React.ReactElement {
     ui.confirm({
       title: 'Interrupt all running sessions',
       danger: true,
-      message: `Interrupt ${running.length} running session(s)? Each interrupt is sent separately.`,
+      message: `Interrupt ${running.length} running session(s) in this project? Each interrupt is sent separately.`,
       confirmLabel: 'interrupt all',
       onConfirm: async () => {
         let count = 0;
@@ -255,6 +259,10 @@ export function UsageScreen(props: ScreenProps): React.ReactElement {
 
   useInput(
     (input) => {
+      if (input === 's') {
+        ui.navigate('settings');
+        return;
+      }
       if (input === 'f') {
         ui.form({
           title: 'Usage range',

@@ -20,7 +20,7 @@ import { OverlayHost } from '../ui/overlays';
 import type { LiveState, MessageKind, Overlay, UiApi } from '../ui/types';
 import { makeTheme } from '../ui/theme';
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.2.1';
 
 interface Toast {
   message: string;

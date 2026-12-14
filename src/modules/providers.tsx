@@ -31,7 +31,7 @@ export function ProvidersScreen(props: ScreenProps): React.ReactElement {
         { name: 'package', label: 'Provider package', placeholder: '@ai-sdk/openai-compatible', help: 'Optional provider adapter package.' },
       ],
       onSubmit: (values) => {
-        if (!/^[^/#]+$/.test(values.id ?? '')) return 'Provider IDs cannot contain "/" or "#".';
+        if (!/^[^/#\s]+$/.test(values.id ?? '')) return 'Provider IDs cannot contain spaces, "/" or "#".';
         const file = userFile(env);
         const section = sectionName(env, file, 'providers', 'provider');
         const value: Record<string, unknown> = {};

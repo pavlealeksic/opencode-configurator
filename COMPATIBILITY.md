@@ -6,20 +6,29 @@ Full evidence and matrices: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 | OpenCode | OS | Config | Runtime |
 |---|---|---|---|
-| 2.5.1 | macOS | ✅ | ⚠️ sessions, usage, MCP status |
+| 2.5.1 | macOS | ✅ | ✅ sessions, hierarchy, SSE events, interrupt, usage |
 
 Linux and Windows are implemented but not yet verified end-to-end.
 
 ## Verified integration points (2.5.1)
 
-`--version`, `debug paths`, `debug config`, `debug agents`, `models`, `mcp list`,
-`plugin list`, `session list`, `stats --json`, and the published `config.json` / `v2/cli.json`
-schemas.
+CLI: `--version`, `debug paths`, `debug config`, `debug agents`, `models`, `mcp list`,
+`plugin list`, `plugin add|remove|check|update`, `auth list`, `stats --json`, `session list`.
 
-## Not verified
+HTTP API (through `opencode api`): `GET /openapi.json`, `/api/session`,
+`/api/session/active`, `/api/session/{id}/message`, `POST /api/session/{id}/interrupt`,
+`POST /api/session/{id}/model`, `POST /api/session/{id}/agent`, `GET /api/event` (SSE).
 
-Live events, subagent hierarchy, per-agent interrupt/retry, tool activity, provider auth status,
-plugin load errors, input interception. These are disabled in the UI with an explicit reason.
+Schemas: `config.json` and `v2/cli.json`.
+
+## Explicitly not supported
+
+- Retry: no verified endpoint.
+- Per-agent interrupt: the API is session-scoped.
+- Smart Interrupt inside OpenCode's TUI: `input.intercept` unverified.
+- Plugin load errors: not exposed by `plugin list`.
+
+These are disabled or labelled in the UI; they are not simulated.
 
 ## Policy
 

@@ -1,6 +1,6 @@
 # Runtime Monitoring, Subagents & Usage
 
-**Status:** Unverified — depends on Q-04 (session/agent APIs) and Q-05 (interrupt scope).
+**Status:** Verified on OpenCode 2.5.1 for sessions, hierarchy, SSE events, session interrupt, model/agent switch and usage. Tool-call streaming and retry are not built.
 **Requirements:** [PRD §10](./PRD.md#10-subagent-dashboard) · [PRD §20](./PRD.md#20-usage-and-analytics)
 **Related:** [OPENCODE-INTEGRATION.md](./OPENCODE-INTEGRATION.md) · [SMART-INTERRUPT.md](./SMART-INTERRUPT.md) · [ARCHITECTURE.md §5](./ARCHITECTURE.md#5-key-flows)
 

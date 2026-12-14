@@ -1,6 +1,6 @@
 # Configuration Engine
 
-**Status:** Proposed (parser choice is **Unverified** — Q-03)
+**Status:** Implemented. Parser: `jsonc-parser` (Q-03 closed).
 **Requirements:** [PRD §5](./PRD.md#5-configuration-management-engine) · [ARCH-01…11](./PRD.md#234-config-engine-services)
 **Related:** [ARCHITECTURE.md](./ARCHITECTURE.md) · [SECURITY.md](./SECURITY.md) · [TESTING.md](./TESTING.md)
 
@@ -56,13 +56,13 @@ interface ConfigLocation {
 }
 ```
 
-| Scope | Typical intent | Illustrative path (**unverified**) |
+| Scope | Typical intent | Verified path (OpenCode 2.5.1) |
 |---|---|---|
-| user | Global settings | `~/.config/opencode/…` |
-| project | Committed team settings | `<repo>/.opencode/…` |
-| local | Personal, git-ignored overrides | `<repo>/.opencode/local…` |
-| env | Pointers via env var | `<VAR>` |
-| managed | Read-only system policy, if any | `/etc/…` |
+| user | Global settings | `~/.config/opencode/opencode.json[c]`, `cli.json`, `tui.json` |
+| project | Committed team settings | `<repo>/opencode.json[c]`, `<repo>/.opencode/opencode.json[c]` |
+| local | Personal overrides | not verified; no separate local file observed |
+| env | Pointers via env var | `{env:NAME}` / `${NAME}` values are resolved for display |
+| managed | Read-only system policy | none observed |
 
 Discovery must:
 

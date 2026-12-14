@@ -3,6 +3,15 @@
 All notable changes to OpenCode Configurator are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
+## [0.2.1] — 2026-12-14
+
+### Fixed
+
+- Backup exports now redact secrets before writing the JSON file.
+- "Interrupt all" is scoped to running sessions in the current project.
+- Raw editor refuses to save an empty configuration.
+- Documentation made consistent with the verified runtime surface.
+
 ## [0.2.0] — 2026-12-14
 
 ### Added

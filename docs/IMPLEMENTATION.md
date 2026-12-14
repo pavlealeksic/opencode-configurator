@@ -1,6 +1,6 @@
 # Implementation Status
 
-**Snapshot:** v0.2.0 · 2026-12-14 · OpenCode 2.5.1 verified on macOS
+**Snapshot:** v0.2.1 · 2026-12-14 · OpenCode 2.5.1 verified on macOS
 **Related:** [ROADMAP.md](./ROADMAP.md) · [COMPATIBILITY.md](./COMPATIBILITY.md) · [TESTING.md](./TESTING.md)
 
 What actually works, and what does not.
@@ -133,7 +133,7 @@ HTTP API (through `opencode api`, auth handled by OpenCode):
 | Unit | `tests/unit/plugin-actions.test.ts` | CLI argument arrays, redaction, spec validation |
 | Integration | `tests/integration/environment.test.ts` | fake OpenCode: discovery, config, API sessions, auth, usage models, diagnostics |
 
-47 tests. `npm run verify` runs typecheck, all tests and the production build.
+48 tests. `npm run verify` runs typecheck, all tests and the production build.
 
 ---
 

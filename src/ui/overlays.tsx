@@ -537,6 +537,10 @@ export function RawEditorOverlay(props: {
       return;
     }
     if (key.ctrl && input.toLowerCase() === 's') {
+      if (!text.trim()) {
+        setError('An empty configuration is not allowed.');
+        return;
+      }
       const parsed = parseText(text);
       if (parsed.issues.length > 0) {
         setError(`${parsed.issues[0]?.message ?? 'Invalid JSON'}`);

@@ -7,7 +7,7 @@ and inspect your OpenCode environment from one TUI, without hand-editing JSON or
 changed.
 
 ```
-╭─ OpenCode Configurator v0.2.0 ─────────── OpenCode v2.5.1 ● healthy ─╮
+╭─ OpenCode Configurator v0.2.1 ─────────── OpenCode v2.5.1 ● healthy ─╮
 │ Sections        │ Dashboard                                        │
 │ › Dashboard     │ Environment                                      │
 │   Providers     │  OpenCode         v2.5.1                         │
@@ -23,7 +23,7 @@ changed.
  ↑/↓ sections · tab focus · / search · : palette · ? help · q quit
 ```
 
-**Status:** v0.2.0 — verified against OpenCode **2.5.1** on macOS. Linux/Windows are implemented
+**Status:** v0.2.1 — verified against OpenCode **2.5.1** on macOS. Linux/Windows are implemented
 but not yet verified end-to-end. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for an
 honest feature-by-feature status, and [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for evidence.
 
@@ -74,7 +74,7 @@ npm install -g opencode-configurator
 opencode-configurator
 ```
 
-`0.1.0` is published on npm (`latest`). This repository is now `0.2.0`; publish it when ready. An older placeholder `0.0.0-stage` remains on the registry; ignore it. See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+`0.1.0` is published on npm (`latest`). This repository is now `0.2.1`; publish it when ready. An older placeholder `0.0.0-stage` remains on the registry; ignore it. See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 ---
 
@@ -102,9 +102,9 @@ opencode-configurator
 | Raw editor | In-TUI JSON/JSONC editor with validation and diff preview |
 | Search & palette | `/` search and `:` command palette across the app |
 
-Not yet built (and visibly marked): live event streams, subagent hierarchy, interrupt/retry
-controls, plugin install/update, skill removal, repair assistant. See
-[docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md).
+Still open and visibly marked: retry (no verified endpoint), Smart Interrupt inside OpenCode's
+own TUI, live tool-call stream, full first-run wizard, repair assistant, custom theme editor,
+cross-platform verification. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md).
 
 ---
 

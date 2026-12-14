@@ -37,6 +37,10 @@ each is a row in the matrix below until proven.
 | M7 | **Auth store** | Provider credentials location/format | Inspect files **read-only**; never copy secrets |
 | M8 | **File conventions** | Agents/commands/skills/MCP discovery dirs | Inspect docs + running install |
 
+**Verified on 2.5.1:** M1 (schema), M2 (CLI), M4 (HTTP API), M6 (SSE events), M8 (file
+conventions). M3/M5 are not used by the current implementation; M7 is never read (we use
+`opencode auth list`, which returns names/methods only).
+
 **Rules for this table:**
 - M7 is read-only and observational. We may detect *presence/status*, never extract values
   ([PROV-08](./PRD.md#73-authentication)).
