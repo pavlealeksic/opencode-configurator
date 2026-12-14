@@ -1,0 +1,53 @@
+{
+  "name": "opencode-configurator",
+  "version": "0.1.0",
+  "description": "Configure, customize and control your OpenCode environment from one terminal UI.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "opencode-configurator": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify": "npm run typecheck && npm run test && npm run build",
+    "doctor": "node dist/index.js --doctor",
+    "prepublishOnly": "npm run verify"
+  },
+  "keywords": [
+    "opencode",
+    "configuration",
+    "tui",
+    "developer-tools",
+    "agents"
+  ],
+  "dependencies": {
+    "diff": "^9.0.0",
+    "ink": "^8.0.0",
+    "jsonc-parser": "^3.3.1",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/diff": "^7.0.2",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "tsup": "^9.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
