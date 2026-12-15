@@ -12,7 +12,7 @@ Detailed phases and exit criteria: [docs/ROADMAP.md](docs/ROADMAP.md).
 | 3 — Workflow customization | Done (wizard, presets, themes, profiles; Smart Interrupt TUI unverified) |
 | 4 — Runtime & subagents | Done (live tree, events, interrupt, switch) |
 | 5 — Analytics & diagnostics | Partial (usage + repair assistant done; pricing estimates missing) |
-| 6 — Public release | In progress (repo public, 0.3.0 release) |
+| 6 — Public release | Done (public repo, 0.3.0 on npm, 6/6 CI jobs green) |
 
 ## Next
 

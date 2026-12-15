@@ -1,6 +1,6 @@
 # Implementation Status
 
-**Snapshot:** v0.3.0 · 2026-12-15 · OpenCode 2.5.1 verified on macOS
+**Snapshot:** v0.3.0 · 2026-12-15 · OpenCode 2.5.1 verified on macOS · published on npm
 **Related:** [ROADMAP.md](./ROADMAP.md) · [COMPATIBILITY.md](./COMPATIBILITY.md) · [TESTING.md](./TESTING.md)
 
 What actually works, and what does not.

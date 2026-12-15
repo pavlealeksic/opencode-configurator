@@ -20,7 +20,7 @@ decision depends on them.
 | 3 — Workflow | **Done** (wizard, keybinding presets, theme editor, profiles; Smart Interrupt TUI unverified) |
 | 4 — Runtime | **Done** (sessions, hierarchy, SSE, interrupt, switch, live tool activity) |
 | 5 — Analytics | **Partial** (usage filters + repair assistant; no pricing estimates) |
-| 6 — Release | **In progress** (repo public; 0.3.0 packaging done; publish approval pending) |
+| 6 — Release | **Done** for 0.3.0 (public repo, npm `latest`, CI matrix green; manual terminal matrix remains) |
 
 ## Phase overview
 

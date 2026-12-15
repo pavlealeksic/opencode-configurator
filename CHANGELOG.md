@@ -43,6 +43,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and semantic 
 
 - Docs updated for verified runtime, test commands and implementation status.
 - Repository made public with code of conduct and labels.
+- Published to npm as `0.3.0`; placeholder `0.0.0-stage` deprecated.
 
 ## [0.2.1] — 2026-12-14
 

@@ -7,22 +7,22 @@
 <text x="16" y="79" fill="#d7dce5" xml:space="preserve">│   Dashboard        │ │ Window            12/13/2026 → 12/15/2026                                                  │</text>
 <text x="16" y="97" fill="#d7dce5" xml:space="preserve">│   Providers        │ │ Sessions          11                                                                       │</text>
 <text x="16" y="115" fill="#d7dce5" xml:space="preserve">│   Models           │ │ Subagents         0                                                                        │</text>
-<text x="16" y="133" fill="#d7dce5" xml:space="preserve">│   Agents           │ │ Prompts / steps   55 / 820                                                                 │</text>
+<text x="16" y="133" fill="#d7dce5" xml:space="preserve">│   Agents           │ │ Prompts / steps   57 / 851                                                                 │</text>
 <text x="16" y="151" fill="#d7dce5" xml:space="preserve">│   Subagents        │ │ Active days       3 · streak 3                                                             │</text>
-<text x="16" y="169" fill="#d7dce5" xml:space="preserve">│   MCP Servers      │ │ Input tokens      3,855,900                                                                │</text>
-<text x="16" y="187" fill="#d7dce5" xml:space="preserve">│   Plugins          │ │ Output tokens     561,963                                                                  │</text>
-<text x="16" y="205" fill="#d7dce5" xml:space="preserve">│   Skills           │ │ Reasoning         293,997                                                                  │</text>
-<text x="16" y="223" fill="#d7dce5" xml:space="preserve">│   Commands         │ │ Cache read/write  149,905,040 / 0                                                          │</text>
+<text x="16" y="169" fill="#d7dce5" xml:space="preserve">│   MCP Servers      │ │ Input tokens      3,872,701                                                                │</text>
+<text x="16" y="187" fill="#d7dce5" xml:space="preserve">│   Plugins          │ │ Output tokens     575,074                                                                  │</text>
+<text x="16" y="205" fill="#d7dce5" xml:space="preserve">│   Skills           │ │ Reasoning         311,112                                                                  │</text>
+<text x="16" y="223" fill="#d7dce5" xml:space="preserve">│   Commands         │ │ Cache read/write  169,225,488 / 0                                                          │</text>
 <text x="16" y="241" fill="#d7dce5" xml:space="preserve">│   Permissions      │ │ Cost              0.020343204 · opencode-reported (not a bill)                             │</text>
-<text x="16" y="259" fill="#d7dce5" xml:space="preserve">│   Keybindings      │ │ Tool calls        899 total · 886 ok · 12 failed · 1 unfinished                            │</text>
+<text x="16" y="259" fill="#d7dce5" xml:space="preserve">│   Keybindings      │ │ Tool calls        937 total · 924 ok · 12 failed · 1 unfinished                            │</text>
 <text x="16" y="277" fill="#d7dce5" xml:space="preserve">│   Themes           │ │                                                                                            │</text>
 <text x="16" y="295" fill="#d7dce5" xml:space="preserve">│   Smart Interrupt  │ │ Filtered sessions                                                                          │</text>
 <text x="16" y="313" fill="#d7dce5" xml:space="preserve">│   Profiles         │ │ no filters (all reported sessions)                                                         │</text>
-<text x="16" y="331" fill="#d7dce5" xml:space="preserve">│   Backups &amp; Histo… │ │ 12 session(s) · 3,860,672 in / 562,030 out · reasoning 293,997 · cache 149,905,040/9,293   │</text>
+<text x="16" y="331" fill="#d7dce5" xml:space="preserve">│   Backups &amp; Histo… │ │ 12 session(s) · 3,877,473 in / 575,141 out · reasoning 311,112 · cache 169,225,488/9,293   │</text>
 <text x="16" y="349" fill="#d7dce5" xml:space="preserve">│ › Usage            │ │ Session-derived cost: $0.020419 (reported sum) · figures come from session metadata        │</text>
 <text x="16" y="367" fill="#d7dce5" xml:space="preserve">│   Diagnostics      │ │                                                                                            │</text>
 <text x="16" y="385" fill="#d7dce5" xml:space="preserve">│   Settings         │ │ Models (OpenCode stats)                                                                    │</text>
-<text x="16" y="403" fill="#d7dce5" xml:space="preserve">│ tab to navigate    │ │ opencode-go/deepseek-v4.1-flash · 420 steps · 1,850,684 in / 286,280 out · $0.000000       │</text>
+<text x="16" y="403" fill="#d7dce5" xml:space="preserve">│ tab to navigate    │ │ opencode-go/deepseek-v4.1-flash · 451 steps · 1,867,485 in / 299,391 out · $0.000000       │</text>
 <text x="16" y="421" fill="#d7dce5" xml:space="preserve">│                    │ │ nvidia/nvidia/nemotron-3-ultra-550b-a55b · 287 steps · 1,185,543 in / 214,916 out · $0.00… │</text>
 <text x="16" y="439" fill="#d7dce5" xml:space="preserve">│                    │ │ opencode/nemotron-3.5-super-vl-free · 76 steps · 767,719 in / 54,826 out · $0.000000       │</text>
 <text x="16" y="457" fill="#d7dce5" xml:space="preserve">│                    │ │ deepseek/deepseek-flash · 37 steps · 51,954 in / 5,941 out · $0.020343                     │</text>
