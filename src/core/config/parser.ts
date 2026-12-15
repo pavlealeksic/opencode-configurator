@@ -149,6 +149,27 @@ export interface EditResult {
  * Apply a single targeted JSONC edit. Comments, unknown keys and formatting outside the
  * edited node are preserved by jsonc-parser's minimal-edit implementation.
  */
+function findProperty(
+  root: jsonc.Node,
+  path: Array<string | number>,
+): { property: jsonc.Node; parent: jsonc.Node; index: number } | undefined {
+  let node: jsonc.Node = root;
+  for (let depth = 0; depth < path.length; depth += 1) {
+    const key = path[depth];
+    if (typeof key !== 'string' || node.type !== 'object') return undefined;
+    const children = node.children ?? [];
+    const index = children.findIndex((property) => property.children?.[0]?.value === key);
+    if (index < 0) return undefined;
+    const property = children[index];
+    if (!property) return undefined;
+    if (depth === path.length - 1) return { property, parent: node, index };
+    const value = property.children?.[1];
+    if (!value) return undefined;
+    node = value;
+  }
+  return undefined;
+}
+
 export function applyEdit(
   text: string,
   path: Array<string | number>,
@@ -183,8 +204,31 @@ export function applyEdit(
     });
   }
 
-  const existing = jsonc.findNodeAtLocation(tree, path);
-  if (op === 'delete' && !existing) return { text, changed: false };
+  if (op === 'delete') {
+    const found = findProperty(tree, path);
+    if (found) {
+      // jsonc-parser's modify() drops comments surrounding a deleted property. Remove only
+      // the property range plus one separator comma so unrelated comments survive.
+      const edits: Array<{ offset: number; length: number; content: string }> = [];
+      const start = found.property.offset;
+      const end = found.property.offset + found.property.length;
+      edits.push({ offset: start, length: end - start, content: '' });
+      const siblings = found.parent.children ?? [];
+      if (found.index < siblings.length - 1) {
+        let probe = end;
+        while (probe < text.length && /\s/.test(text[probe] ?? '')) probe += 1;
+        if (text[probe] === ',') edits.push({ offset: probe, length: 1, content: '' });
+      } else if (found.index > 0) {
+        let probe = start - 1;
+        while (probe >= 0 && /\s/.test(text[probe] ?? '')) probe -= 1;
+        if (text[probe] === ',') edits.push({ offset: probe, length: 1, content: '' });
+      }
+      const updated = jsonc.applyEdits(text, edits);
+      return { text: updated, changed: updated !== text };
+    }
+    const existing = jsonc.findNodeAtLocation(tree, path);
+    if (!existing) return { text, changed: false };
+  }
 
   const edits = jsonc.modify(text, path, op === 'delete' ? undefined : value, { formattingOptions });
   const updated = jsonc.applyEdits(text, edits);

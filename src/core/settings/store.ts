@@ -1,6 +1,10 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
+export const THEME_TOKENS = ['accent', 'success', 'warning', 'error', 'dim', 'text', 'border', 'selected'] as const;
+export type ThemeToken = (typeof THEME_TOKENS)[number];
+export type ThemeOverrides = Partial<Record<ThemeToken, string>>;
+
 export interface AppSettings {
   opencodePath?: string;
   backupRetentionDays: number;
@@ -10,6 +14,8 @@ export interface AppSettings {
   usageCollection: boolean;
   /** 0 = all time; otherwise number of days. */
   usageDays: number;
+  usageProjectOnly: boolean;
+  customTheme?: ThemeOverrides;
   refreshSeconds: number;
   theme: 'dark' | 'light' | 'plain';
   defaultSection: string;
@@ -22,6 +28,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   advanced: false,
   usageCollection: true,
   usageDays: 0,
+  usageProjectOnly: false,
   refreshSeconds: 0,
   theme: 'dark',
   defaultSection: 'dashboard',

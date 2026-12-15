@@ -33,10 +33,11 @@ asserting it.
 | Safety | every PR | Backups, redaction, atomicity, no-clobber |
 | Performance | nightly | Budgets from [ARCHITECTURE.md §11](./ARCHITECTURE.md#11-performance-budget) |
 
-**Implemented in v0.2.1:** unit (engine, secrets, profiles, backup, runtime, API, skills, plugin
-actions) and one environment integration suite with a fake OpenCode executable. UI snapshots,
-performance benchmarks and the real-OpenCode compatibility suite are planned; the current gaps
-are listed in [IMPLEMENTATION.md](./IMPLEMENTATION.md).
+**Implemented in v0.3.0:** 81 tests across 18 files — unit (engine, secrets, profiles, backup,
+runtime, API, activity, skills, plugin actions, fields, presets, theme, permissions migration,
+compare/import, JSON highlight, agents I/O, performance guardrails) and one environment
+integration suite with a fake OpenCode executable. UI snapshots and the real-OpenCode
+compatibility suite are still planned; see [IMPLEMENTATION.md](./IMPLEMENTATION.md).
 
 ---
 

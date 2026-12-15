@@ -1,8 +1,10 @@
 import { Box, Text } from 'ink';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { previewChange } from '../app/actions';
 import { displayPath, docFor, fileContainingAgent, sectionName, userFile } from '../app/edits';
 import { writeExport } from '../app/export';
+import { readAgentDefinition } from '../core/agents/io';
+import { diffFileSets } from '../core/config/compare';
 import type { AgentView, Environment } from '../app/environment';
 import { isPlainObject } from '../core/config/selectors';
 import { Browser } from '../ui/browser';
@@ -44,7 +46,7 @@ function clean(value: Record<string, unknown>): Record<string, unknown> {
 }
 
 export function AgentsScreen(props: ScreenProps): React.ReactElement {
-  const { env, services, ui, active, theme, width, height } = props;
+  const { env, services, ui, active, theme, width, height, intent, clearIntent } = props;
 
   const create = (): void => {
     const file = userFile(env);
@@ -173,6 +175,74 @@ export function AgentsScreen(props: ScreenProps): React.ReactElement {
     })();
   };
 
+  useEffect(() => {
+    if (intent?.action === 'create') {
+      clearIntent();
+      create();
+    }
+  }, [intent]);
+
+  const compare = (agent: AgentView | undefined): void => {
+    if (!agent) return;
+    const options = env.agents.filter((entry) => entry.id !== agent.id).map((entry) => entry.id);
+    if (options.length === 0) {
+      ui.toast('No other agent to compare with.', 'warning');
+      return;
+    }
+    ui.form({
+      title: `Compare ${agent.id} with`,
+      fields: [{ name: 'other', label: 'Other agent', kind: 'select', options, required: true }],
+      onSubmit: (values) => {
+        const other = env.agents.find((entry) => entry.id === values.other);
+        if (!other) return 'Choose an agent.';
+        const recordFor = (entry: AgentView): Record<string, unknown> => {
+          const source = fileContainingAgent(env, entry.id);
+          const raw = source ? agentRecord(env, source.path, entry.id) : {};
+          return { description: entry.description, mode: entry.mode, model: entry.model, ...raw };
+        };
+        const left = JSON.stringify(recordFor(agent), null, 2);
+        const right = JSON.stringify(recordFor(other), null, 2);
+        const previews = diffFileSets(
+          [{ path: `agent:${agent.id}`, content: left }],
+          [{ path: `agent:${other.id}`, content: right }],
+          `${agent.id} → ${other.id}`,
+        );
+        if (previews.length === 0) {
+          ui.message({ title: 'Compare agents', lines: ['The agents are identical.'] });
+          return;
+        }
+        ui.profileDiff({ title: `Compare · ${agent.id} → ${other.id}`, previews, readOnly: true });
+      },
+    });
+  };
+
+  const importAgent = (): void => {
+    ui.form({
+      title: 'Import agent',
+      note: 'Imports a JSON agent definition. An existing agent with the same name is replaced after preview and backup.',
+      fields: [
+        { name: 'path', label: 'Agent file', required: true, placeholder: '~/agent-reviewer.json' },
+        { name: 'name', label: 'Agent name', required: true, placeholder: 'reviewer' },
+      ],
+      onSubmit: (values) => {
+        const name = values.name?.trim() ?? '';
+        if (!/^[A-Za-z0-9._-]+$/.test(name)) return 'Use letters, digits, dot, underscore or dash.';
+        void (async () => {
+          try {
+            const definition = await readAgentDefinition(values.path ?? '');
+            delete definition.name;
+            const file = userFile(env);
+            const section = sectionName(env, file, 'agents', 'agent');
+            const value = normalizeAgent(definition, section);
+            void previewChange(services, ui, { file: file.path, path: [section, name], value, op: 'set', reason: 'Import agent' }, `Import agent ${name}`);
+          } catch (error) {
+            ui.toast(String(error), 'error');
+          }
+        })();
+      },
+    });
+  };
+
   return (
     <Browser
       title="Agents"
@@ -199,11 +269,13 @@ export function AgentsScreen(props: ScreenProps): React.ReactElement {
       )}
       actions={[
         { key: 'a', label: 'create', run: create },
+        { key: 'i', label: 'import', run: importAgent },
         { key: 'e', label: 'edit', run: edit },
         { key: 'm', label: 'model', run: assign },
         { key: 'u', label: 'duplicate', run: duplicate },
         { key: 'd', label: 'delete', run: remove },
         { key: 'x', label: 'export', run: exportAgent },
+        { key: 'c', label: 'compare', run: compare },
       ]}
       emptyTitle="No agents found"
       emptyHint="OpenCode may be unavailable. Press a to create one anyway."

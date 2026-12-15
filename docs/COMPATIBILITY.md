@@ -71,6 +71,7 @@ and usage. Retry and TUI input interception are explicitly unsupported.
 | Permissions | ruleset array | ✅ | v2 `permissions: [{action, resource, effect}]` |
 | Permissions | legacy object | ✅ (read-only in UI) | `permission` object normalized for display |
 | Keybindings | overrides | ✅ | `cli.json#keybinds` (e.g. `app.exit: "ctrl+d,<leader>q"`) |
+| Keybindings | presets | ✅ | Preset actions chosen from the 2.5.1 `v2/cli.json` schema keys; gated on tested version |
 | Themes | native theme | ✅ | `cli.json#theme` (string or `{name, mode}`) |
 | Profiles | multi-file bundle | ✅ | Local snapshots; apply uses per-file backup + verification |
 

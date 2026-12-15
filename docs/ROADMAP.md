@@ -16,11 +16,11 @@ decision depends on them.
 |---|---|
 | 0 — Research | **Done** for OpenCode 2.5.1 on macOS (see [COMPATIBILITY.md](./COMPATIBILITY.md)) |
 | 1 — Core configurator | **Done** (discovery, JSONC, preview, backup, restore, history, raw editor) |
-| 2 — Configuration modules | **Substantially done** (providers, models, agents, MCP, plugins, skills, commands, permissions) |
-| 3 — Workflow | **Partial** (keybindings, themes, profiles, Smart Interrupt limitation; no full wizard) |
-| 4 — Runtime | **Done** (live sessions, hierarchy, SSE, interrupt, model/agent switch) |
-| 5 — Analytics | **Partial** (usage range + per-model; no repair assistant) |
-| 6 — Release | **Not started** (npm name check, CI matrix, cross-platform verification) |
+| 2 — Configuration modules | **Done** (including advanced provider/MCP forms and permissions migration) |
+| 3 — Workflow | **Done** (wizard, keybinding presets, theme editor, profiles; Smart Interrupt TUI unverified) |
+| 4 — Runtime | **Done** (sessions, hierarchy, SSE, interrupt, switch, live tool activity) |
+| 5 — Analytics | **Partial** (usage filters + repair assistant; no pricing estimates) |
+| 6 — Release | **In progress** (repo public; 0.3.0 packaging done; publish approval pending) |
 
 ## Phase overview
 

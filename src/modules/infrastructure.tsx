@@ -1,10 +1,11 @@
 import { Box, Text } from 'ink';
 import path from 'node:path';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { previewChange } from '../app/actions';
 import { displayPath, docFor, fileContainingMcp, mcpBase, sectionName, userFile } from '../app/edits';
 import type { Environment } from '../app/environment';
 import { isPlainObject, mcpIsEnabled, pluginEntries } from '../core/config/selectors';
+import { parseKeyValueList, parseOptionalPositiveInt, parseStringMap } from '../core/config/fields';
 import { readSkillInstructions } from '../core/skills/discover';
 import { importSkill, removeSkill } from '../core/skills/manage';
 import { pluginAdd, pluginCheck, pluginRemove, pluginUpdate } from '../core/opencode/plugin-actions';
@@ -30,7 +31,7 @@ function rawServer(env: Environment, filePath: string, name: string): Record<str
 }
 
 export function McpScreen(props: ScreenProps): React.ReactElement {
-  const { env, services, ui, active, theme, width, height } = props;
+  const { env, services, ui, active, theme, width, height, intent, clearIntent } = props;
 
   const add = (): void => {
     ui.form({
@@ -41,18 +42,44 @@ export function McpScreen(props: ScreenProps): React.ReactElement {
         { name: 'type', label: 'Type', kind: 'select', options: ['local', 'remote'] },
         { name: 'command', label: 'Command', placeholder: 'dart mcp-server' },
         { name: 'url', label: 'URL', placeholder: 'https://example.com/mcp' },
+        { name: 'cwd', label: 'Working dir', placeholder: 'local only (optional)' },
+        { name: 'env', label: 'Environment', placeholder: 'local: KEY=value, KEY2=value' },
+        { name: 'timeout', label: 'Timeout (ms)', placeholder: 'optional, e.g. 5000' },
+        { name: 'headers', label: 'Headers JSON', placeholder: 'remote: {"Authorization":"Bearer …"}' },
+        { name: 'oauth', label: 'OAuth', kind: 'boolean', value: 'false' },
         { name: 'enabled', label: 'Enabled', kind: 'boolean', value: 'true' },
       ],
       onSubmit: (values) => {
+        if (values.type === 'remote' && !values.url) return 'A remote server needs a URL.';
+        if (values.type !== 'remote' && splitArgs(values.command ?? '').length === 0) return 'A local server needs a command.';
+        const timeout = parseOptionalPositiveInt(values.timeout ?? '', 'Timeout');
+        if (!timeout.ok) return timeout.error;
+        const envMap = parseKeyValueList(values.env ?? '');
+        if (!envMap.ok) return envMap.error;
+        const headers = parseStringMap(values.headers ?? '');
+        if (!headers.ok) return headers.error;
+
         const file = userFile(env);
         const base = mcpBase(env, file);
         const enabled = values.enabled !== 'false';
         const value: Record<string, unknown> =
           values.type === 'remote'
-            ? { type: 'remote', url: values.url, enabled }
-            : { type: 'local', command: splitArgs(values.command ?? ''), enabled };
-        if (values.type === 'remote' && !values.url) return 'A remote server needs a URL.';
-        if (values.type !== 'remote' && splitArgs(values.command ?? '').length === 0) return 'A local server needs a command.';
+            ? {
+                type: 'remote',
+                url: values.url,
+                enabled,
+                ...(timeout.value ? { timeout: timeout.value } : {}),
+                ...(Object.keys(headers.value).length > 0 ? { headers: headers.value } : {}),
+                ...(values.oauth === 'true' ? { oauth: true } : {}),
+              }
+            : {
+                type: 'local',
+                command: splitArgs(values.command ?? ''),
+                enabled,
+                ...(values.cwd ? { cwd: values.cwd } : {}),
+                ...(Object.keys(envMap.value).length > 0 ? { environment: envMap.value } : {}),
+                ...(timeout.value ? { timeout: timeout.value } : {}),
+              };
         void previewChange(services, ui, { file: file.path, path: [...base, values.name], value, op: 'set', reason: 'Add MCP server' }, `Add MCP ${values.name}`);
       },
     });
@@ -68,23 +95,47 @@ export function McpScreen(props: ScreenProps): React.ReactElement {
     const type = typeof raw.type === 'string' ? raw.type : server.config.type ?? 'local';
     ui.form({
       title: `Edit MCP · ${name}`,
+      note: 'Existing environment/header values are never displayed. Leave those fields blank to keep them as-is.',
       fields: [
         { name: 'enabled', label: 'Enabled', kind: 'boolean', value: String(mcpIsEnabled(server.config)) },
         ...(type === 'remote'
           ? [{ name: 'url', label: 'URL', value: typeof raw.url === 'string' ? raw.url : server.config.url ?? '', required: true }]
           : [{ name: 'command', label: 'Command', value: Array.isArray(raw.command) ? raw.command.join(' ') : (server.config.command ?? []).join(' '), required: true }]),
+        { name: 'cwd', label: 'Working dir', value: typeof raw.cwd === 'string' ? raw.cwd : '', placeholder: 'local only (blank = clear)' },
+        { name: 'env', label: 'Environment', placeholder: 'KEY=value — blank keeps existing' },
+        { name: 'timeout', label: 'Timeout (ms)', value: typeof raw.timeout === 'number' ? String(raw.timeout) : '', placeholder: 'blank = clear' },
+        { name: 'headers', label: 'Headers JSON', placeholder: 'blank keeps existing remote headers' },
+        { name: 'oauth', label: 'OAuth', kind: 'boolean', value: String(Boolean(raw.oauth)) },
       ],
       onSubmit: (values) => {
+        const timeout = parseOptionalPositiveInt(values.timeout ?? '', 'Timeout');
+        if (!timeout.ok) return timeout.error;
         const next = { ...raw };
         next.enabled = values.enabled !== 'false';
         if (type === 'remote') {
           if (!values.url) return 'A remote server needs a URL.';
           next.url = values.url;
+          if (values.headers?.trim()) {
+            const headers = parseStringMap(values.headers);
+            if (!headers.ok) return headers.error;
+            next.headers = headers.value;
+          }
+          if (values.oauth === 'true') next.oauth = isPlainObject(raw.oauth) ? raw.oauth : true;
+          else if ('oauth' in raw) next.oauth = false;
         } else {
           const command = splitArgs(values.command ?? '');
           if (command.length === 0) return 'A local server needs a command.';
           next.command = command;
+          if (values.env?.trim()) {
+            const envMap = parseKeyValueList(values.env);
+            if (!envMap.ok) return envMap.error;
+            next.environment = envMap.value;
+          }
+          if (values.cwd?.trim()) next.cwd = values.cwd.trim();
+          else delete next.cwd;
         }
+        if (timeout.value) next.timeout = timeout.value;
+        else delete next.timeout;
         void previewChange(services, ui, { file: file.path, path: [...base, name], value: next, op: 'set', reason: 'Edit MCP server' }, `Edit MCP ${name}`);
       },
     });
@@ -151,6 +202,13 @@ export function McpScreen(props: ScreenProps): React.ReactElement {
       },
     });
   };
+
+  useEffect(() => {
+    if (intent?.action === 'add') {
+      clearIntent();
+      add();
+    }
+  }, [intent]);
 
   return (
     <Browser<import('../app/environment').McpView>

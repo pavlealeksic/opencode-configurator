@@ -171,6 +171,27 @@ describe('engine apply', () => {
     expect(/[^\r]\n/.test(raw)).toBe(false);
   });
 
+  it('deletes a key without stripping surrounding comments or leaving invalid commas', async () => {
+    const delFile = path.join(root, 'delete.jsonc');
+    await fs.writeFile(delFile, '{\n  // lead\n  "removeMe": 1,\n  // keep\n  "keep": true\n}\n');
+    engine.setFiles([configFile(delFile)]);
+    const first = { file: delFile, path: ['removeMe'], op: 'delete' as const, reason: 'delete first' };
+    const firstPreview = await engine.preview(first);
+    expect((await engine.apply(first, { token: firstPreview.token })).ok).toBe(true);
+    let raw = await fs.readFile(delFile, 'utf8');
+    expect(raw).not.toContain('removeMe');
+    expect(raw).toContain('// keep');
+    expect(raw).toContain('// lead');
+    expect(JSON.parse(raw.replace(/\/\/.*$/gm, ''))).toEqual({ keep: true });
+
+    const second = { file: delFile, path: ['keep'], op: 'delete' as const, reason: 'delete last' };
+    const secondPreview = await engine.preview(second);
+    expect((await engine.apply(second, { token: secondPreview.token })).ok).toBe(true);
+    raw = await fs.readFile(delFile, 'utf8');
+    expect(raw).not.toContain('"keep"');
+    expect(() => JSON.parse(raw.replace(/\/\/.*$/gm, ''))).not.toThrow();
+  });
+
   it('does not write when the file does not parse', async () => {
     await fs.writeFile(file, '{ "broken": ');
     const change = { file, path: ['model'], value: 'a/b', op: 'set' as const, reason: 'broken' };

@@ -1,9 +1,10 @@
 import { Box, Text } from 'ink';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { previewChange } from '../app/actions';
 import { displayPath, docFor, fileContainingProvider, sectionName, userFile } from '../app/edits';
 import type { Environment } from '../app/environment';
 import { isPlainObject } from '../core/config/selectors';
+import { parseOptionalPositiveInt, parseStringMap } from '../core/config/fields';
 import type { ProviderView } from '../app/environment';
 import { Browser } from '../ui/browser';
 import { Field } from '../ui/components';
@@ -18,26 +19,47 @@ function rawProvider(env: Environment, filePath: string, id: string): Record<str
 }
 
 export function ProvidersScreen(props: ScreenProps): React.ReactElement {
-  const { env, services, ui, active, theme, width, height } = props;
+  const { env, services, ui, active, theme, width, height, intent, clearIntent } = props;
 
   const add = (): void => {
     ui.form({
       title: 'Add provider',
-      note: 'Advanced provider settings can be edited in the raw config editor.',
+      note: 'Provider fields are written in the shape your config file already uses (legacy provider or v2 providers).',
       fields: [
         { name: 'id', label: 'Provider ID', required: true, placeholder: 'openrouter', help: 'Must match the provider identifier used by model ids.' },
         { name: 'name', label: 'Display name', placeholder: 'OpenRouter' },
         { name: 'env', label: 'API key env var', placeholder: 'OPENROUTER_API_KEY', help: 'Stored as an environment reference, never as a value.' },
         { name: 'package', label: 'Provider package', placeholder: '@ai-sdk/openai-compatible', help: 'Optional provider adapter package.' },
+        { name: 'baseURL', label: 'Base URL', placeholder: 'https://api.example.com/v1', help: 'Endpoint override; written to options/settings.' },
+        { name: 'timeout', label: 'Timeout (ms)', placeholder: 'optional whole number' },
+        { name: 'headers', label: 'Headers JSON', placeholder: '{"Authorization":"Bearer {env:KEY}"}' },
       ],
       onSubmit: (values) => {
         if (!/^[^/#\s]+$/.test(values.id ?? '')) return 'Provider IDs cannot contain spaces, "/" or "#".';
+        const timeout = parseOptionalPositiveInt(values.timeout ?? '', 'Timeout');
+        if (!timeout.ok) return timeout.error;
+        const headers = parseStringMap(values.headers ?? '');
+        if (!headers.ok) return headers.error;
         const file = userFile(env);
         const section = sectionName(env, file, 'providers', 'provider');
         const value: Record<string, unknown> = {};
         if (values.name) value.name = values.name;
         if (values.env) value.env = [values.env];
         if (values.package) value[section === 'provider' ? 'npm' : 'package'] = values.package;
+        const baseURL = values.baseURL?.trim();
+        if (section === 'provider') {
+          const options: Record<string, unknown> = {};
+          if (baseURL) options.baseURL = baseURL;
+          if (timeout.value) options.timeout = timeout.value;
+          if (Object.keys(headers.value).length > 0) options.headers = headers.value;
+          if (Object.keys(options).length > 0) value.options = options;
+        } else {
+          const settings: Record<string, unknown> = {};
+          if (baseURL) settings.baseURL = baseURL;
+          if (timeout.value) settings.timeout = timeout.value;
+          if (Object.keys(settings).length > 0) value.settings = settings;
+          if (Object.keys(headers.value).length > 0) value.headers = headers.value;
+        }
         void previewChange(services, ui, { file: file.path, path: [section, values.id], value, op: 'set', reason: 'Add provider' }, `Add provider ${values.id}`);
       },
     });
@@ -50,6 +72,7 @@ export function ProvidersScreen(props: ScreenProps): React.ReactElement {
     const existing = rawProvider(env, file.path, provider.id);
     ui.form({
       title: `Edit provider · ${provider.id}`,
+      note: 'Secret header values are never displayed. Leave headers blank to keep existing headers.',
       fields: [
         { name: 'name', label: 'Display name', value: typeof existing.name === 'string' ? existing.name : provider.name ?? '' },
         { name: 'env', label: 'API key env var', value: Array.isArray(existing.env) && typeof existing.env[0] === 'string' ? existing.env[0] : provider.env[0] ?? '' },
@@ -58,8 +81,33 @@ export function ProvidersScreen(props: ScreenProps): React.ReactElement {
           label: 'Provider package',
           value: typeof existing.package === 'string' ? existing.package : typeof existing.npm === 'string' ? existing.npm : '',
         },
+        {
+          name: 'baseURL',
+          label: 'Base URL',
+          value:
+            section === 'provider'
+              ? typeof (existing.options as Record<string, unknown> | undefined)?.baseURL === 'string'
+                ? String((existing.options as Record<string, unknown>).baseURL)
+                : ''
+              : typeof (existing.settings as Record<string, unknown> | undefined)?.baseURL === 'string'
+                ? String((existing.settings as Record<string, unknown>).baseURL)
+                : '',
+        },
+        {
+          name: 'timeout',
+          label: 'Timeout (ms)',
+          value: (() => {
+            const container = section === 'provider' ? existing.options : existing.settings;
+            return container && typeof container === 'object' && typeof (container as Record<string, unknown>).timeout === 'number'
+              ? String((container as Record<string, unknown>).timeout)
+              : '';
+          })(),
+        },
+        { name: 'headers', label: 'Headers JSON', placeholder: 'blank keeps existing headers' },
       ],
       onSubmit: (values) => {
+        const timeout = parseOptionalPositiveInt(values.timeout ?? '', 'Timeout');
+        if (!timeout.ok) return timeout.error;
         const next = { ...existing };
         if (values.name) next.name = values.name;
         else delete next.name;
@@ -70,6 +118,24 @@ export function ProvidersScreen(props: ScreenProps): React.ReactElement {
           delete next.package;
           delete next.npm;
         }
+
+        const containerKey = section === 'provider' ? 'options' : 'settings';
+        const container: Record<string, unknown> = isPlainObject(next[containerKey]) ? { ...(next[containerKey] as Record<string, unknown>) } : {};
+        if (values.baseURL?.trim()) container.baseURL = values.baseURL.trim();
+        else delete container.baseURL;
+        if (timeout.value) container.timeout = timeout.value;
+        else delete container.timeout;
+
+        if (values.headers?.trim()) {
+          const headers = parseStringMap(values.headers);
+          if (!headers.ok) return headers.error;
+          if (section === 'provider') container.headers = headers.value;
+          else next.headers = headers.value;
+        }
+
+        if (Object.keys(container).length > 0) next[containerKey] = container;
+        else delete next[containerKey];
+
         void previewChange(services, ui, { file: file.path, path: [section, provider.id], value: next, op: 'set', reason: 'Edit provider' }, `Edit provider ${provider.id}`);
       },
     });
@@ -120,6 +186,13 @@ export function ProvidersScreen(props: ScreenProps): React.ReactElement {
       ],
     });
   };
+
+  useEffect(() => {
+    if (intent?.action === 'add') {
+      clearIntent();
+      add();
+    }
+  }, [intent]);
 
   return (
     <Browser

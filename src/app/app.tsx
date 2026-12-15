@@ -3,6 +3,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { loadEnvironment, type Environment } from './environment';
 import { previewText } from './actions';
 import { EventStream, isSessionMutation } from '../core/opencode/event-stream';
+import { appendActivity, describeActivity } from '../core/opencode/activity';
+import { buildWizardOptions } from './wizard';
 import { SECTIONS } from './nav';
 import { runDiagnostics } from '../core/diagnostics/checks';
 import { commandEntries } from '../core/config/selectors';
@@ -17,10 +19,10 @@ import { SmartInterruptScreen, SubagentsScreen, UsageScreen } from '../modules/r
 import { BackupsScreen, DiagnosticsScreen, ProfilesScreen, SettingsScreen } from '../modules/system';
 import { HealthDot, KeyHints, List, Panel, Spinner } from '../ui/components';
 import { OverlayHost } from '../ui/overlays';
-import type { LiveState, MessageKind, Overlay, UiApi } from '../ui/types';
+import type { LiveState, MessageKind, Overlay, ScreenIntent, UiApi } from '../ui/types';
 import { makeTheme } from '../ui/theme';
 
-export const APP_VERSION = '0.2.1';
+export const APP_VERSION = '0.3.0';
 
 interface Toast {
   message: string;
@@ -37,6 +39,8 @@ function Screen(props: {
   height: number;
   theme: ReturnType<typeof makeTheme>;
   live: LiveState;
+  intent?: ScreenIntent;
+  clearIntent: () => void;
 }): React.ReactElement {
   const common = {
     env: props.env,
@@ -47,6 +51,8 @@ function Screen(props: {
     height: props.height,
     theme: props.theme,
     live: props.live,
+    intent: props.intent,
+    clearIntent: props.clearIntent,
   };
   switch (props.id) {
     case 'providers':
@@ -103,11 +109,17 @@ export function App(props: { services: Services }): React.ReactElement {
     return index >= 0 ? index : 0;
   });
   const [armed, setArmed] = useState(false);
-  const [live, setLive] = useState<LiveState>({ status: 'off', events: 0 });
+  const [live, setLive] = useState<LiveState>({ status: 'off', events: 0, activities: [] });
+  const [intent, setIntent] = useState<ScreenIntent | undefined>();
+  const intentSeq = useRef(0);
   const liveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const armTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const theme = makeTheme(services.settings.theme, Boolean(process.env.NO_COLOR) || process.env.TERM === 'dumb');
+  const theme = makeTheme(
+    services.settings.theme,
+    Boolean(process.env.NO_COLOR) || process.env.TERM === 'dumb',
+    services.settings.customTheme,
+  );
 
   const reload = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -142,18 +154,20 @@ export function App(props: { services: Services }): React.ReactElement {
   useEffect(() => {
     const executable = env?.installation.executable;
     if (!executable || runtimeEvents !== 'supported') {
-      setLive({ status: 'off', events: 0 });
+      setLive({ status: 'off', events: 0, activities: [] });
       return;
     }
     const stream = new EventStream({
       executable,
       cwd: env.cwd,
       onEvent: (event) => {
+        const activity = describeActivity(event);
         setLive((previous) => ({
           status: 'connected',
           events: previous.events + 1,
           lastEventAt: new Date().toISOString(),
           lastType: event.type,
+          activities: activity ? appendActivity(previous.activities, activity) : previous.activities,
         }));
         if (isSessionMutation(event.type)) {
           if (liveTimer.current) clearTimeout(liveTimer.current);
@@ -181,12 +195,58 @@ export function App(props: { services: Services }): React.ReactElement {
     }
   }, []);
 
+  const clearIntent = useCallback(() => setIntent(undefined), []);
+
+  const trigger = useCallback((section: string, action: string): void => {
+    const index = SECTIONS.findIndex((entry) => entry.id === section);
+    if (index < 0) return;
+    setNavIndex(index);
+    setFocus('content');
+    setOverlay(null);
+    intentSeq.current += 1;
+    setIntent({ id: intentSeq.current, section, action });
+  }, []);
+
+  const openWizard = useCallback((): void => {
+    const current = env;
+    if (!current) {
+      showToast('Environment is still loading.', 'warning');
+      return;
+    }
+    setOverlay({ kind: 'wizard', options: buildWizardOptions(current, services, navigate) });
+  }, [env, services, navigate, showToast]);
+
+  const openRawFor = useCallback(
+    (filePath: string): void => {
+      const current = env;
+      const doc = current?.documents.get(filePath);
+      if (!doc) {
+        showToast('That configuration file is not loaded; refresh and try again.', 'warning');
+        return;
+      }
+      setOverlay({
+        kind: 'raw',
+        options: {
+          file: filePath,
+          text: doc.text,
+          onSubmit: (text) => {
+            setOverlay(null);
+            void previewText(services, ui, filePath, text, 'Raw configuration edit');
+          },
+        },
+      });
+    },
+    [env, services, showToast],
+  );
+
   const ui: UiApi = {
     form: (options) => setOverlay({ kind: 'form', options }),
     confirm: (options) => setOverlay({ kind: 'confirm', options }),
     diff: (options) => setOverlay({ kind: 'diff', options }),
     message: (options) => setOverlay({ kind: 'message', options }),
     profileDiff: (options) => setOverlay({ kind: 'profile-diff', options }),
+    wizard: (options) => setOverlay({ kind: 'wizard', options }),
+    rawEditor: openRawFor,
     palette: (actions) => setOverlay({ kind: 'palette', actions }),
     search: (results) => setOverlay({ kind: 'search', results }),
     toast: showToast,
@@ -228,22 +288,10 @@ export function App(props: { services: Services }): React.ReactElement {
         if (!target) return 'Choose a file.';
         const doc = current.documents.get(target);
         if (!doc) return 'That file is not loaded; refresh and try again.';
-        setTimeout(() => {
-          setOverlay({
-            kind: 'raw',
-            options: {
-              file: target,
-              text: doc.text,
-              onSubmit: (text) => {
-                setOverlay(null);
-                void previewText(services, ui, target, text, 'Raw configuration edit');
-              },
-            },
-          });
-        }, 10);
+        setTimeout(() => openRawFor(target), 10);
       },
     });
-  }, [env, services, showToast]);
+  }, [env, openRawFor, showToast]);
 
   const createBackup = useCallback(async (): Promise<void> => {
     const current = env;
@@ -289,10 +337,17 @@ export function App(props: { services: Services }): React.ReactElement {
               hint: section.id,
               run: () => navigate(section.id),
             })),
-            { label: 'Refresh environment', hint: 'r', run: () => void reload() },
+            { label: 'Open setup wizard', hint: 'wizard', run: openWizard },
+            { label: 'Add provider', hint: 'providers', run: () => trigger('providers', 'add') },
+            { label: 'Add model', hint: 'models', run: () => trigger('models', 'addModel') },
+            { label: 'Create agent', hint: 'agents', run: () => trigger('agents', 'create') },
+            { label: 'Add MCP server', hint: 'mcp', run: () => trigger('mcp', 'add') },
+            { label: 'Create profile', hint: 'profiles', run: () => trigger('profiles', 'create') },
             { label: 'Create backup', hint: 'backup', run: () => void createBackup() },
+            { label: 'Restore configuration', hint: 'backups', run: () => navigate('backups') },
             { label: 'Open raw configuration editor', hint: 'raw', run: openRawEditor },
             { label: 'Run diagnostics', hint: 'diagnostics', run: () => navigate('diagnostics') },
+            { label: 'Refresh environment', hint: 'r', run: () => void reload() },
             { label: 'Quit', hint: 'q', run: requestExit },
           ],
         });
@@ -389,6 +444,8 @@ export function App(props: { services: Services }): React.ReactElement {
               height={mainHeight}
               theme={theme}
               live={live}
+              intent={intent && intent.section === (SECTIONS[navIndex]?.id ?? 'dashboard') ? intent : undefined}
+              clearIntent={clearIntent}
             />
           ) : null}
         </Box>

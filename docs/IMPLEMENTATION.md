@@ -1,11 +1,11 @@
 # Implementation Status
 
-**Snapshot:** v0.2.1 · 2026-12-14 · OpenCode 2.5.1 verified on macOS
+**Snapshot:** v0.3.0 · 2026-12-15 · OpenCode 2.5.1 verified on macOS
 **Related:** [ROADMAP.md](./ROADMAP.md) · [COMPATIBILITY.md](./COMPATIBILITY.md) · [TESTING.md](./TESTING.md)
 
 What actually works, and what does not.
 
-Legend: **Working** · **Read-only** · **Partial** · **Not built**
+Legend: **Working** · **Partial** · **Not built**
 
 ---
 
@@ -28,41 +28,43 @@ Requires Node ≥ 20.
 
 | Area | Status | Notes |
 |---|---|---|
-| TUI shell / navigation / search / palette / help | **Working** | 18 sections, keyboard-first, small-terminal layout |
+| TUI shell / navigation / search / palette / help | **Working** | 18 sections, direct palette actions, keyboard-first |
+| Setup wizard | **Working** | detect → files → environment → health → optional backup/profile |
 | Configuration discovery | **Working** | `debug config` sources + known files + project `.opencode`; `service.json` excluded |
-| JSON/JSONC parsing | **Working** | `jsonc-parser` CST; comments/unknown keys preserved |
+| JSON/JSONC parsing | **Working** | `jsonc-parser` CST; comments/unknown keys preserved, including on delete |
 | Preview + diff + risk | **Working** | Every write previewed; high-risk needs a second confirmation |
-| Backup before write | **Working** | content-addressed store, 0600, retention + object GC |
+| Backup before write | **Working** | content-addressed, 0600, retention + object GC |
 | Atomic write + verify + rollback | **Working** | temp → fsync → rename; re-read validation; restore on failure |
 | Drift detection | **Working** | apply aborts if the file changed after preview |
 | History | **Working** | JSONL, redacted values |
-| Raw editor | **Working** | In-TUI cursor editor, line numbers, validation, preview on save |
+| Raw editor | **Working** | syntax highlighting, search (`ctrl+f`), CRLF-safe, validation, preview |
 | Dashboard | **Working** | Real counts, running sessions, health, recent changes |
-| Providers | **Working** | list, add, edit, remove, default model, package, auth status |
+| Providers | **Working** | list/add/edit/remove, default model, package, base URL, timeout, headers, auth status |
 | Models | **Working** | list, default, assign to agent, custom entry add/remove |
-| Agents | **Working** | create, edit override, delete, duplicate, model assignment, export |
-| MCP servers | **Working** | add local/remote, edit, toggle, duplicate, remove, status |
+| Agents | **Working** | create, edit, import, compare, delete, duplicate, model, export |
+| MCP servers | **Working** | add local/remote with env/cwd/timeout/headers/OAuth, edit, toggle, duplicate, remove, status |
 | Plugins | **Working** | discovery, config entries, install/remove/update/check via CLI |
 | Skills | **Working** | discovery, preview, folder import, remove-to-backup |
 | Commands | **Working** | create, edit, duplicate, delete, preview |
-| Permissions | **Working (array)** | add/edit/remove rules; legacy object read-only |
-| Keybindings | **Working** | add/edit/remove, conflict detection |
-| Themes | **Working** | set name/mode/reset; no catalog |
-| Profiles | **Working** | snapshot, per-file diff, apply with rollback, redacted export, import |
-| Backups | **Working** | list, manual, restore, history, export |
-| Sessions & subagents | **Working** | live tree from `parentID`, real status, duration, tokens, cost |
+| Permissions | **Working** | user/project scope, add/edit/remove, legacy → ruleset migration |
+| Keybindings | **Working** | add/edit/remove, conflict detection, conflict-aware presets |
+| Themes | **Working** | OpenCode theme name/mode, custom UI colors, import/export, reset |
+| Profiles | **Working** | snapshot, per-file diff, apply with rollback, compare, redacted export/import |
+| Backups | **Working** | list, manual, restore, history, compare, redacted export/import |
+| Sessions & subagents | **Working** | live tree from `parentID`, real status/duration/tokens/cost |
 | Live updates | **Working** | SSE via `GET /api/event`, reconnect, debounced refresh |
-| Session controls | **Working** | interrupt, interrupt all, switch model, switch agent, latest output |
-| Usage | **Working** | range filter, tokens, per-model breakdown, tool reliability, cost provenance |
-| Diagnostics | **Working** | parse/schema/env/model/MCP/plugin checks, health, export |
-| Settings | **Working** | path, theme, start section, usage range, retention, refresh |
+| Session controls | **Working** | interrupt, project-scoped interrupt all, switch model/agent |
+| Tool activity | **Working** | live `session.tool.*` timeline (bounded; not persisted across restart) |
+| Usage | **Working** | range, project-only, provider/model/agent/session filters, per-model breakdown |
+| Diagnostics | **Working** | parse/schema/env/model/MCP/plugin checks, repair assistant, export |
+| Settings | **Working** | path, theme, start section, usage range/project, retention, refresh |
 | Smart Interrupt (own app) | **Working** | double Ctrl+C to exit; single press never discards |
 | Smart Interrupt (OpenCode TUI) | **Not built** | `input.intercept` unverified; UI states the limitation |
-| Tool activity viewer | **Partial** | events available; UI shows tool totals/usage, not a live tool stream |
 | Agent retry | **Not built** | no verified endpoint; button not offered |
-| Cost from pricing | **Not built** | only OpenCode-reported cost is shown |
-| Repair assistant | **Not built** | diagnostics suggest, never auto-apply |
-| First-run wizard | **Partial** | setup review + import-safe backup, not a full step-by-step writer |
+| Cost from pricing | **Not built** | only OpenCode-reported/session-reported cost is shown |
+| Per-agent interrupt | **Not built** | API is session-scoped only |
+| UI snapshot tests | **Not built** | PTY smoke + unit/integration tests cover current behavior |
+| Linux/Windows verification | **Not built** | CI matrix configured; not yet run on those OSes |
 
 ---
 
@@ -73,15 +75,17 @@ Requires Node ≥ 20.
 | No write without a preview token | `core/config/engine.ts` | `engine.test.ts` drift case |
 | Backup before every write | engine | `engine.test.ts` |
 | Exact-bytes restore | engine + backup store | `engine.test.ts`, `backup.test.ts` |
-| Comments/unknown keys survive edits | parser | `engine.test.ts` |
+| Comments/unknown keys survive set and delete | parser | `engine.test.ts`, `permissions-migrate.test.ts` |
 | BOM/CRLF survive edits | parser/engine | `engine.test.ts` |
 | Malformed input is never written | engine | `engine.test.ts` |
 | Secrets never reach history | `security/secrets.ts` | `secrets.test.ts` |
-| Profile export scrubs secrets | `profiles/profiles.ts` | `profiles.test.ts` |
+| Profile/backup export scrubs secrets | profiles, backup export | `profiles.test.ts`, `secrets.test.ts` |
+| Backup import validates paths | `backup-archive.ts` | `compare-backup.test.ts` |
 | `service.json` is never discovered | discovery | `environment.test.ts` |
 | Runtime never invents status | session mapping | `runtime.test.ts` |
 | Plugin commands reject flag injection | plugin actions | `plugin-actions.test.ts` |
 | Skill removal is a move to backup | skill management | `skills-manage.test.ts` |
+| Activity buffer is bounded | activity helper | `activity.test.ts`, `perf.test.ts` |
 
 ---
 
@@ -89,9 +93,10 @@ Requires Node ≥ 20.
 
 CLI:
 
-- `opencode --version`, `debug paths`, `debug config`, `debug agents`, `models`, `mcp list`, `plugin list`, `plugin add|remove|check|update`, `auth list`, `stats --json`, `session list`
+- `opencode --version`, `debug paths`, `debug config`, `debug agents`, `models`, `mcp list`,
+  `plugin list`, `plugin add|remove|check|update`, `auth list`, `stats --json`, `session list`
 
-HTTP API (through `opencode api`, auth handled by OpenCode):
+HTTP API (through `opencode api`):
 
 - `GET /openapi.json`
 - `GET /api/session`, `GET /api/session/active`
@@ -100,7 +105,7 @@ HTTP API (through `opencode api`, auth handled by OpenCode):
 - `POST /api/session/{id}/model`, `POST /api/session/{id}/agent`
 - `GET /api/event` (SSE)
 
-`POST /api/session/{id}/interrupt` was exercised against a completed session (`{"interrupted":false}`) to verify the contract without stopping work. See [COMPATIBILITY.md](./COMPATIBILITY.md#4-runtime-capability-matrix).
+See [COMPATIBILITY.md](./COMPATIBILITY.md#4-runtime-capability-matrix).
 
 ---
 
@@ -108,39 +113,47 @@ HTTP API (through `opencode api`, auth handled by OpenCode):
 
 1. **No per-agent interrupt.** OpenCode exposes session-scoped interrupt only.
 2. **No retry endpoint**, so no retry control.
-3. **Smart Interrupt inside OpenCode's TUI** remains unverified; session interrupt is separate.
-4. **Provider connectivity testing** is not performed (no generation requests, no auth extraction).
-5. **Legacy object permissions** are read-only; add/edit works on the v2 ruleset array.
-6. **Tool activity** is summarized; there is no live tool-call stream view yet.
-7. **Large-file performance** is untested above ~1 MB.
-8. **Linux/Windows** are implemented but not verified end-to-end.
-9. **UI snapshot tests** are not present; PTY smoke tests cover rendering and key flows.
-10. **No telemetry, no network calls** except user-initiated OpenCode/RPC commands.
+3. **Smart Interrupt inside OpenCode's TUI** remains unverified.
+4. **Provider connectivity testing** is not performed (no generation requests).
+5. **Tool activity** is live-only and not persisted across restarts.
+6. **Linux/Windows** are implemented but not verified end-to-end.
+7. **UI snapshot tests** are not present; PTY smoke tests cover rendering and key flows.
+8. **No cost calculation from pricing**; estimates are never presented as charges.
+9. **No telemetry or network calls** except user-initiated OpenCode/package-manager commands.
 
 ---
 
 ## 6. Test inventory
 
+81 tests across 18 files, including:
+
 | Suite | File | Covers |
 |---|---|---|
-| Unit | `tests/unit/engine.test.ts` | parse, edit, preview, apply, drift, backup/restore, raw, BOM/CRLF |
-| Unit | `tests/unit/secrets.test.ts` | key detection, redaction, text masking |
-| Unit | `tests/unit/profiles.test.ts` | create/list/export/import/apply |
-| Unit | `tests/unit/backup.test.ts` | dedupe, retention, object GC, named snapshots |
-| Unit | `tests/unit/runtime.test.ts` | status mapping, durations, hierarchy, output extraction, event filter |
-| Unit | `tests/unit/api.test.ts` | sessions, active, messages, interrupt, model/agent switch |
-| Unit | `tests/unit/skills-manage.test.ts` | import, backup-on-replace, remove-to-backup, path guard |
-| Unit | `tests/unit/plugin-actions.test.ts` | CLI argument arrays, redaction, spec validation |
-| Integration | `tests/integration/environment.test.ts` | fake OpenCode: discovery, config, API sessions, auth, usage models, diagnostics |
+| Engine | `engine.test.ts` | parse, edit, delete comment preservation, drift, backup/restore, BOM/CRLF |
+| API | `api.test.ts` | sessions, active, messages, interrupt, model/agent switch |
+| Runtime | `runtime.test.ts` | status mapping, durations, hierarchy, output extraction, event filter |
+| Activity | `activity.test.ts` | tool event description, buffer cap |
+| Secrets | `secrets.test.ts` | redaction, config export redaction |
+| Profiles/backup | `profiles.test.ts`, `backup.test.ts` | snapshots, export redaction, retention, GC |
+| Compare/import | `compare-backup.test.ts` | file-set diffs, backup archive path validation |
+| Permissions | `permissions-migrate.test.ts` | legacy object flattening, atomic migration text |
+| Fields | `fields.test.ts` | env/header JSON/timeout parsers |
+| Presets | `presets.test.ts` | conflict detection, preset merge |
+| Theme | `theme.test.ts` | token validation, overrides, plain mode |
+| Skills/plugins | `skills-manage.test.ts`, `plugin-actions.test.ts` | backup-on-replace, CLI arg safety |
+| Agents | `agents-io.test.ts` | definition validation |
+| JSON highlight | `json-highlight.test.ts` | tokenizer |
+| Performance | `perf.test.ts` | 1 MB config, 5,000 sessions, 20,000 events |
+| Integration | `environment.test.ts` | fake OpenCode end-to-end environment |
 
-48 tests. `npm run verify` runs typecheck, all tests and the production build.
+`npm run verify` runs typecheck, all tests and the production build.
 
 ---
 
 ## 7. Next work
 
-1. Linux + Windows CI and terminal-key verification.
-2. Live tool-call stream and agent detail timeline from `session.tool.*` events.
-3. Provider endpoint editing only where the schema defines it; keep raw editor for the rest.
-4. UI snapshot tests across 40/80/120 columns.
-5. Optional first-run wizard that writes through the same preview/backup pipeline.
+1. Run CI on Linux and Windows and fix platform findings.
+2. Add UI snapshot tests across 40/80/120 columns.
+3. Live persisted tool timeline and agent detail history.
+4. Pricing-aware cost estimates, clearly separated from reported cost.
+5. Optional provider connectivity probes that never trigger generation.

@@ -7,7 +7,7 @@ and inspect your OpenCode environment from one TUI, without hand-editing JSON or
 changed.
 
 ```
-╭─ OpenCode Configurator v0.2.1 ─────────── OpenCode v2.5.1 ● healthy ─╮
+╭─ OpenCode Configurator v0.3.0 ─────────── OpenCode v2.5.1 ● healthy ─╮
 │ Sections        │ Dashboard                                        │
 │ › Dashboard     │ Environment                                      │
 │   Providers     │  OpenCode         v2.5.1                         │
@@ -23,7 +23,7 @@ changed.
  ↑/↓ sections · tab focus · / search · : palette · ? help · q quit
 ```
 
-**Status:** v0.2.1 — verified against OpenCode **2.5.1** on macOS. Linux/Windows are implemented
+**Status:** v0.3.0 — verified against OpenCode **2.5.1** on macOS. Linux/Windows are implemented
 but not yet verified end-to-end. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for an
 honest feature-by-feature status, and [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for evidence.
 
@@ -82,29 +82,29 @@ opencode-configurator
 
 | Area | What you can do |
 |---|---|
-| Dashboard | Version, config files, default model, counts, running sessions, health, recent changes |
-| Providers | List, add, edit, remove, choose default model |
+| Dashboard | Version, config files, default model, counts, running sessions, health, recent changes; setup wizard (`w`) |
+| Providers | List, add, edit, remove, default model, package, base URL, timeout, headers, auth status |
 | Models | Search, set default, assign to an agent, add/remove custom entries |
-| Agents | Create, edit overrides, delete, duplicate, assign model, export |
-| Sessions & subagents | Live tree from `parentID`, real status/duration/tokens/cost, latest output |
-| Session controls | Interrupt one or all, switch model, switch agent |
-| MCP servers | Add local/remote, edit, enable/disable, duplicate, remove, view status |
+| Agents | Create, edit, import, compare, delete, duplicate, assign model, export |
+| Sessions & subagents | Live tree from `parentID`, real status/duration/tokens/cost, latest output, tool activity log |
+| Session controls | Interrupt one or all (project-scoped), switch model, switch agent |
+| MCP servers | Add local/remote with env, cwd, timeout, headers, OAuth; edit, toggle, duplicate, remove, status |
 | Plugins | Discover, install/remove/update/check packages, edit config entries |
 | Skills | Browse, preview, import folders, remove to backup |
 | Commands | Create, edit, duplicate, delete, preview templates |
-| Permissions | Add/edit/remove rules; weakening is high-risk and confirmed |
-| Keybindings | Add/edit/remove, conflict detection |
-| Themes | Set OpenCode theme name/mode or reset |
-| Profiles | Snapshot config, per-file diff, apply with rollback, export redacted, import |
-| Backups | Automatic before every write, manual snapshots, restore, history |
-| Usage | Date range, tokens, per-model breakdown, tool reliability, cost provenance |
-| Diagnostics | Parse/schema/env/model/MCP/plugin checks with explanations |
-| Raw editor | In-TUI JSON/JSONC editor with validation and diff preview |
-| Search & palette | `/` search and `:` command palette across the app |
+| Permissions | Add/edit/remove rules in user or project scope; legacy migration; high-risk confirmation |
+| Keybindings | Add/edit/remove, conflict detection, conflict-aware presets |
+| Themes | OpenCode theme name/mode, custom UI colors with preview, import/export |
+| Profiles | Snapshot, per-file diff, apply with rollback, compare, redacted export/import |
+| Backups | Automatic, manual, restore, history, compare, redacted export/import |
+| Usage | Date range, project filter, provider/model/agent/session filters, per-model breakdown, cost provenance |
+| Diagnostics | Parse/schema/env/model/MCP/plugin checks with repair assistant and explanations |
+| Raw editor | JSON/JSONC editor with syntax highlighting, search, CRLF-safe editing, validation, diff preview |
+| Search & palette | `/` search and `:` command palette with direct add/switch actions |
 
-Still open and visibly marked: retry (no verified endpoint), Smart Interrupt inside OpenCode's
-own TUI, live tool-call stream, full first-run wizard, repair assistant, custom theme editor,
-cross-platform verification. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md).
+Still open and visibly marked: retry (no verified endpoint), per-agent interrupt, Smart Interrupt
+inside OpenCode's own TUI, cross-platform verification, cost calculation from pricing, UI
+snapshot tests. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md).
 
 ---
 

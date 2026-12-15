@@ -5,9 +5,10 @@ import { defaultModel } from '../core/config/selectors';
 import type { ScreenProps } from '../ui/types';
 import { Badge, Field, HealthDot, KeyHints, Panel, SectionTitle } from '../ui/components';
 import { displayPath } from '../app/edits';
+import { buildWizardOptions } from '../app/wizard';
 
 export function DashboardScreen(props: ScreenProps): React.ReactElement {
-  const { env, ui, theme, active, height, width } = props;
+  const { env, services, ui, theme, active, height, width } = props;
   const report = runDiagnostics(env);
   const defaults = defaultModel(env.effective);
   const runningSessions = env.sessions.filter((session) => session.status === 'running' || session.status === 'retry').length;
@@ -18,19 +19,7 @@ export function DashboardScreen(props: ScreenProps): React.ReactElement {
     (input) => {
       if (input === 'd') ui.navigate('diagnostics');
       if (input === 'w') {
-        ui.message({
-          title: 'Setup review',
-          lines: [
-            `OpenCode: ${env.installation.available ? `v${env.installation.version}` : 'not detected'}`,
-            `Config directory: ${displayPath(env.discovery.configDir)}`,
-            `Project: ${displayPath(env.discovery.projectDir)}`,
-            '',
-            'Discovered files:',
-            ...env.discovery.files.map((file) => `  ${file.exists ? '•' : '○'} ${displayPath(file.path)} (${file.scope})`),
-            '',
-            'Nothing was modified. All edits are previewed and backed up.',
-          ],
-        });
+        ui.wizard(buildWizardOptions(env, services, ui.navigate));
       }
       if (input === 'b') {
         void ui.refresh();

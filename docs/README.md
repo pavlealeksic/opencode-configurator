@@ -29,7 +29,7 @@ installation.
 | [TESTING.md](./TESTING.md) | How we verify behavior, and the safety gates. | Implemented (unit/integration) |
 | [ROADMAP.md](./ROADMAP.md) | Phases 0–6, deliverables and exit criteria. | Living |
 | [IMPLEMENTATION.md](./IMPLEMENTATION.md) | What actually works today, and what does not. | Living |
-| [DISTRIBUTION.md](./DISTRIBUTION.md) | Packaging, naming, release and repository checklist. | 0.1.0 published; 0.2.x pending |
+| [DISTRIBUTION.md](./DISTRIBUTION.md) | Packaging, naming, release and repository checklist. | 0.1.0 published; 0.3.0 pending |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | How to work in this repo. | Proposed |
 
 ---
@@ -103,7 +103,7 @@ research task and must be closed (with evidence) before the dependent module sta
 | Q-06 | Authoritative model metadata | **Partial** | Model ids from `opencode models`; per-model usage from `stats --models`; no static catalog |
 | Q-07 | Provider auth mechanism | **Open** | Deliberately not inspected; auth store is never read |
 | Q-08 | Schema export | **Partial** | `opencode.ai/config.json` + `/v2/cli.json` fetched; targeted validation implemented |
-| Q-09 | Package/repo naming | **Partial** | npm `opencode-configurator@0.1.0` is `latest`; repo `0.2.1` pending publish. Placeholder `0.0.0-stage` remains. Repository name and trademark check still open |
+| Q-09 | Package/repo naming | **Partial** | npm `opencode-configurator` owned; repo public at `github.com/pavlealeksic/opencode-configurator`; 0.3.0 release pending publish; placeholder `0.0.0-stage` remains. Trademark check still open |
 
 ---
 

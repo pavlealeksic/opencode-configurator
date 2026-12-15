@@ -2,6 +2,7 @@ import { Box, Text, useInput } from 'ink';
 import React, { useMemo, useState } from 'react';
 import { errorMessage } from '../core/errors';
 import { parseText } from '../core/config/parser';
+import { tokenizeJsonLine, type JsonTokenKind } from './json-highlight';
 import { KeyHints, Panel } from './components';
 import type {
   ConfirmOptions,
@@ -34,10 +35,25 @@ export function FormOverlay(props: {
     return initial;
   });
   const [focus, setFocus] = useState(0);
+  const [cursor, setCursor] = useState(() => {
+    const first = options.fields[0];
+    if (!first) return 0;
+    const initial = first.value ?? (first.kind === 'select' ? first.options?.[0] ?? '' : '');
+    return initial.length;
+  });
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const field = options.fields[focus];
   const maxWidth = Math.max(40, Math.min(width - 4, 88));
+
+  const moveFocus = (nextIndex: number): void => {
+    const count = options.fields.length;
+    if (count === 0) return;
+    const next = ((nextIndex % count) + count) % count;
+    setFocus(next);
+    const entry = options.fields[next];
+    setCursor((values[entry.name] ?? '').length);
+  };
 
   const submit = async (): Promise<void> => {
     if (busy) return;
@@ -74,17 +90,17 @@ export function FormOverlay(props: {
       return;
     }
     if (key.tab || key.downArrow) {
-      setFocus((current) => (current + 1) % options.fields.length);
+      moveFocus(focus + 1);
       return;
     }
     if (key.upArrow) {
-      setFocus((current) => (current - 1 + options.fields.length) % options.fields.length);
+      moveFocus(focus - 1);
       return;
     }
     if (!field) return;
     if (key.return) {
       if (focus >= options.fields.length - 1) void submit();
-      else setFocus((current) => (current + 1) % options.fields.length);
+      else moveFocus(focus + 1);
       return;
     }
     if (field.kind === 'select' && (key.leftArrow || key.rightArrow)) {
@@ -99,16 +115,39 @@ export function FormOverlay(props: {
       setValues((all) => ({ ...all, [field.name]: all[field.name] === 'true' ? 'false' : 'true' }));
       return;
     }
-    if (field.kind === 'multiline' && key.return) {
-      setValues((all) => ({ ...all, [field.name]: `${all[field.name] ?? ''}\n` }));
+    const raw = values[field.name] ?? '';
+    if (key.leftArrow) {
+      setCursor((current) => Math.max(0, Math.min(raw.length, current - 1)));
       return;
     }
-    if (key.backspace || key.delete) {
-      setValues((all) => ({ ...all, [field.name]: (all[field.name] ?? '').slice(0, -1) }));
+    if (key.rightArrow) {
+      setCursor((current) => Math.min(raw.length, current + 1));
+      return;
+    }
+    if (key.home) {
+      setCursor(0);
+      return;
+    }
+    if (key.end) {
+      setCursor(raw.length);
+      return;
+    }
+    if (key.backspace) {
+      if (cursor <= 0) return;
+      const at = Math.min(cursor, raw.length);
+      setValues((all) => ({ ...all, [field.name]: `${raw.slice(0, at - 1)}${raw.slice(at)}` }));
+      setCursor(at - 1);
+      return;
+    }
+    if (key.delete) {
+      const at = Math.min(cursor, raw.length);
+      setValues((all) => ({ ...all, [field.name]: `${raw.slice(0, at)}${raw.slice(at + 1)}` }));
       return;
     }
     if (input && !key.ctrl && !key.meta) {
-      setValues((all) => ({ ...all, [field.name]: `${all[field.name] ?? ''}${input}` }));
+      const at = Math.min(cursor, raw.length);
+      setValues((all) => ({ ...all, [field.name]: `${raw.slice(0, at)}${input}${raw.slice(at)}` }));
+      setCursor(at + input.length);
     }
   });
 
@@ -118,7 +157,14 @@ export function FormOverlay(props: {
         {options.fields.map((entry, index) => {
           const selected = index === focus;
           const raw = values[entry.name] ?? '';
-          const display = entry.kind === 'select' ? `< ${raw || entry.options?.[0] || ''} >` : entry.kind === 'boolean' ? `[ ${raw === 'true' ? 'x' : ' '} ] ${raw}` : maskValue(entry, raw);
+          let display: string;
+          if (entry.kind === 'select') display = `< ${raw || entry.options?.[0] || ''} >`;
+          else if (entry.kind === 'boolean') display = `[ ${raw === 'true' ? 'x' : ' '} ] ${raw}`;
+          else if (entry.kind === 'password') display = `${maskValue(entry, raw)}${selected ? '▏' : ''}`;
+          else if (selected) {
+            const at = Math.min(cursor, raw.length);
+            display = `${raw.slice(0, at)}▏${raw.slice(at)}`;
+          } else display = raw;
           return (
             <Box key={entry.name} flexDirection="column">
               <Box flexDirection="row">
@@ -149,7 +195,7 @@ export function FormOverlay(props: {
         {error ? <Text color={theme.error}>✗ {error}</Text> : null}
         {options.note ? <Text color={theme.dim} wrap="truncate">{options.note}</Text> : null}
         <Text color={theme.dim} wrap="truncate">
-          {busy ? 'Working…' : 'tab next · ←/→ change · enter next · ctrl+s submit · esc cancel'}
+          {busy ? 'Working…' : 'tab next · ←/→ move/change · enter next · ctrl+s submit · esc cancel'}
         </Text>
       </Box>
     </Panel>
@@ -464,6 +510,82 @@ export function MessageOverlay(props: { options: MessageOptions; theme: Theme; o
   );
 }
 
+export function WizardOverlay(props: {
+  options: import('./types').WizardOptions;
+  theme: Theme;
+  width: number;
+  height: number;
+  onClose: () => void;
+}): React.ReactElement {
+  const { options, theme, width, height, onClose } = props;
+  const [index, setIndex] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | undefined>();
+  const step = options.steps[Math.min(index, options.steps.length - 1)];
+
+  const run = (action: () => Promise<string | void> | string | void): void => {
+    setBusy(true);
+    setStatus(undefined);
+    void (async () => {
+      try {
+        const result = await action();
+        setStatus(typeof result === 'string' ? result : 'Done.');
+      } catch (error) {
+        setStatus(`!${errorMessage(error)}`);
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
+
+  useInput((input, key) => {
+    if (busy) return;
+    if (key.escape) {
+      onClose();
+      return;
+    }
+    if (key.leftArrow) setIndex((current) => Math.max(0, current - 1));
+    if (key.rightArrow) setIndex((current) => Math.min(options.steps.length - 1, current + 1));
+    if (input === 'b' && options.onBackup) run(options.onBackup);
+    if (input === 'p' && options.onCreateProfile) run(options.onCreateProfile);
+    if (input === 'd' && options.onDiagnostics) {
+      onClose();
+      options.onDiagnostics();
+    }
+  });
+
+  const hints: Array<[string, string]> = [
+    ['←/→', 'step'],
+    ...(options.onBackup ? ([['b', 'backup']] as Array<[string, string]>) : []),
+    ...(options.onCreateProfile ? ([['p', 'profile']] as Array<[string, string]>) : []),
+    ...(options.onDiagnostics ? ([['d', 'diagnostics']] as Array<[string, string]>) : []),
+    ['esc', 'close'],
+  ];
+
+  return (
+    <Panel title={options.title} theme={theme} width={Math.max(50, Math.min(width - 2, 110))} height={height} focused>
+      <Box flexDirection="column">
+        <Text color={theme.accent} bold>
+          Step {index + 1}/{options.steps.length} · {step?.title}
+        </Text>
+        <Text color={theme.dim}>
+          {options.steps.map((entry, position) => (position === index ? '●' : '○')).join(' ')}
+        </Text>
+        <Box flexDirection="column" marginTop={1} height={Math.max(4, height - 12)} overflow="hidden">
+          {(step?.lines ?? []).slice(0, Math.max(4, height - 14)).map((line, position) => (
+            <Text key={position} wrap="wrap" color={line.startsWith('  ✗') ? theme.error : line.startsWith('  !') ? theme.warning : theme.text}>
+              {line}
+            </Text>
+          ))}
+        </Box>
+        {busy ? <Text color={theme.accent}>Working…</Text> : null}
+        {status ? <Text color={status.startsWith('!') ? theme.error : theme.success}>{status.startsWith('!') ? status.slice(1) : status}</Text> : null}
+        <KeyHints theme={theme} hints={hints} />
+      </Box>
+    </Panel>
+  );
+}
+
 export function OverlayHost(props: {
   overlay: Overlay;
   theme: Theme;
@@ -490,10 +612,31 @@ export function OverlayHost(props: {
       return <MessageOverlay options={overlay.options} theme={theme} onClose={onClose} />;
     case 'profile-diff':
       return <ProfileDiffOverlay options={overlay.options} theme={theme} width={width} height={height} onClose={onClose} />;
+    case 'wizard':
+      return <WizardOverlay options={overlay.options} theme={theme} width={width} height={height} onClose={onClose} />;
     case 'raw':
       return <RawEditorOverlay options={overlay.options} theme={theme} width={width} height={height} onClose={onClose} />;
     default:
       return <Text>Unknown overlay</Text>;
+  }
+}
+
+function tokenColor(theme: Theme, kind: JsonTokenKind): string | undefined {
+  switch (kind) {
+    case 'key':
+      return theme.accent;
+    case 'string':
+      return theme.success;
+    case 'number':
+      return theme.warning;
+    case 'keyword':
+      return theme.error;
+    case 'comment':
+      return theme.dim;
+    case 'punct':
+      return theme.dim;
+    default:
+      return theme.text;
   }
 }
 
@@ -505,11 +648,15 @@ export function RawEditorOverlay(props: {
   onClose: () => void;
 }): React.ReactElement {
   const { options, theme, width, height, onClose } = props;
-  const [text, setText] = useState(options.text);
+  const hasCrlf = options.text.includes('\r\n');
+  const [text, setText] = useState(options.text.replace(/\r\n/g, '\n'));
   const [cursor, setCursor] = useState(0);
   const [scroll, setScroll] = useState(0);
   const [error, setError] = useState<string | undefined>();
-  const visible = Math.max(3, height - 9);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [searchNote, setSearchNote] = useState<string | undefined>();
+  const visible = Math.max(3, height - 10);
 
   const before = text.slice(0, cursor);
   const line = before.split('\n').length - 1;
@@ -531,9 +678,52 @@ export function RawEditorOverlay(props: {
     setCursor(offset + Math.min(column, lines[target]?.length ?? 0));
   };
 
+  const findNext = (): void => {
+    const needle = query.trim();
+    if (!needle) {
+      setSearchOpen(false);
+      return;
+    }
+    const haystack = text.toLowerCase();
+    const lower = needle.toLowerCase();
+    const start = cursor < text.length ? cursor + 1 : 0;
+    let found = haystack.indexOf(lower, start);
+    if (found < 0) found = haystack.indexOf(lower, 0);
+    if (found < 0) {
+      setSearchNote(`No match for "${needle}"`);
+      setSearchOpen(false);
+      return;
+    }
+    setCursor(found);
+    setSearchNote(undefined);
+    setSearchOpen(false);
+  };
+
   useInput((input, key) => {
+    if (searchOpen) {
+      if (key.escape) {
+        setSearchOpen(false);
+        return;
+      }
+      if (key.return) {
+        findNext();
+        return;
+      }
+      if (key.backspace || key.delete) {
+        setQuery((current) => current.slice(0, -1));
+        return;
+      }
+      if (input && !key.ctrl && !key.meta) setQuery((current) => current + input);
+      return;
+    }
+
     if (key.escape) {
       onClose();
+      return;
+    }
+    if (key.ctrl && input.toLowerCase() === 'f') {
+      setSearchOpen(true);
+      setSearchNote(undefined);
       return;
     }
     if (key.ctrl && input.toLowerCase() === 's') {
@@ -547,7 +737,7 @@ export function RawEditorOverlay(props: {
         return;
       }
       setError(undefined);
-      options.onSubmit(text);
+      options.onSubmit(hasCrlf ? text.replace(/\n/g, '\r\n') : text);
       return;
     }
     if (key.leftArrow) {
@@ -600,6 +790,50 @@ export function RawEditorOverlay(props: {
     }
   });
 
+  const renderContent = (content: string, cursorCol: number | undefined): React.ReactNode[] => {
+    const tokens = tokenizeJsonLine(content);
+    if (cursorCol === undefined) {
+      return tokens.map((token, index) => (
+        <Text key={index} color={tokenColor(theme, token.kind)}>
+          {token.text}
+        </Text>
+      ));
+    }
+    if (cursorCol >= content.length) {
+      return [
+        ...tokens.map((token, index) => (
+          <Text key={index} color={tokenColor(theme, token.kind)}>
+            {token.text}
+          </Text>
+        )),
+        <Text key="cursor" inverse color={theme.text}>
+          {' '}
+        </Text>,
+      ];
+    }
+    const nodes: React.ReactNode[] = [];
+    let offset = 0;
+    let placed = false;
+    tokens.forEach((token, index) => {
+      const color = tokenColor(theme, token.kind);
+      if (!placed && cursorCol >= offset && cursorCol < offset + token.text.length) {
+        const local = cursorCol - offset;
+        const head = token.text.slice(0, local);
+        const ch = token.text[local] ?? ' ';
+        const tail = token.text.slice(local + 1);
+        if (head) nodes.push(<Text key={`${index}-b`} color={color}>{head}</Text>);
+        nodes.push(<Text key={`${index}-c`} inverse color={color}>{ch}</Text>);
+        if (tail) nodes.push(<Text key={`${index}-a`} color={color}>{tail}</Text>);
+        placed = true;
+      } else {
+        nodes.push(<Text key={`${index}-t`} color={color}>{token.text}</Text>);
+      }
+      offset += token.text.length;
+    });
+    if (!placed) nodes.push(<Text key="cursor" inverse color={theme.text}> </Text>);
+    return nodes;
+  };
+
   return (
     <Panel
       title={`Raw editor · ${options.file.split('/').pop()}`}
@@ -611,27 +845,31 @@ export function RawEditorOverlay(props: {
       <Box flexDirection="column">
         <Text color={theme.dim} wrap="truncate">
           {options.file} · line {line + 1}, col {column + 1}
+          {hasCrlf ? ' · CRLF' : ''}
         </Text>
         <Box flexDirection="column" height={visible} overflow="hidden">
           {lines.slice(scroll, scroll + visible).map((content, index) => {
             const number = scroll + index;
             const isCursor = number === line;
-            const beforeCursor = isCursor ? content.slice(0, column) : content;
-            const atCursor = isCursor ? content[column] ?? ' ' : '';
-            const afterCursor = isCursor ? content.slice(column + 1) : '';
             return (
               <Text key={number} wrap="truncate" color={isCursor ? theme.text : theme.dim}>
                 <Text color={theme.dim}>{String(number + 1).padStart(4)} </Text>
-                {beforeCursor}
-                {isCursor ? <Text inverse>{atCursor}</Text> : null}
-                {afterCursor}
+                {renderContent(content, isCursor ? column : undefined)}
               </Text>
             );
           })}
         </Box>
+        {searchOpen ? (
+          <Text>
+            <Text color={theme.accent}>/ </Text>
+            {query}
+            <Text color={theme.dim}>▏ enter find next · esc cancel</Text>
+          </Text>
+        ) : null}
+        {searchNote ? <Text color={theme.warning}>{searchNote}</Text> : null}
         {error ? <Text color={theme.error}>✗ {error}</Text> : null}
         <Text color={theme.dim} wrap="truncate">
-          ctrl+s validate & preview · esc cancel · arrows move · enter newline · tab indent
+          ctrl+s validate & preview · ctrl+f search · esc cancel · arrows move · enter newline · tab indent
         </Text>
       </Box>
     </Panel>
@@ -655,6 +893,7 @@ export function ProfileDiffOverlay(props: {
   const visible = Math.max(3, height - 12);
   const rows = preview?.diff.rows ?? [];
   const changedFiles = options.previews.filter((entry) => entry.diff.added > 0 || entry.diff.removed > 0);
+  const canApply = Boolean(options.apply);
 
   useInput((input, key) => {
     if (busy) return;
@@ -677,6 +916,7 @@ export function ProfileDiffOverlay(props: {
     if (key.downArrow) setOffset((current) => Math.min(current + 1, Math.max(0, rows.length - visible)));
     if (key.upArrow) setOffset((current) => Math.max(0, current - 1));
     if (input === 'y') {
+      if (!canApply) return;
       if (!armed) {
         setArmed(true);
         return;
@@ -684,7 +924,7 @@ export function ProfileDiffOverlay(props: {
       setBusy(true);
       void (async () => {
         try {
-          await options.apply();
+          await options.apply!();
           onClose();
         } catch (caught) {
           setError(errorMessage(caught));
@@ -723,13 +963,17 @@ export function ProfileDiffOverlay(props: {
           ))}
           {rows.length === 0 ? <Text color={theme.dim}>No changes in this file.</Text> : null}
         </Box>
-        {armed ? <Text color={theme.error}>This applies every file. Press y again to confirm.</Text> : null}
+        {options.readOnly || !canApply ? (
+          <Text color={theme.dim}>Read-only comparison — no files will be changed.</Text>
+        ) : armed ? (
+          <Text color={theme.error}>This applies every file. Press y again to confirm.</Text>
+        ) : null}
         {error ? <Text color={theme.error}>✗ {error}</Text> : null}
         <KeyHints
           theme={theme}
           hints={[
-            ['y', busy ? 'applying…' : armed ? 'confirm apply all' : 'review'],
-            ['n / esc', 'cancel'],
+            ...(canApply ? ([['y', busy ? 'applying…' : armed ? 'confirm apply all' : 'review']] as Array<[string, string]>) : []),
+            [canApply ? 'n / esc' : 'esc', canApply ? 'cancel' : 'close'],
             ['←/→', 'file'],
             ['↑/↓', 'scroll'],
           ]}

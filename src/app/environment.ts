@@ -274,7 +274,7 @@ export async function loadEnvironment(services: Services, options: { cwd?: strin
       sessionsProbe,
       activeProbe,
       services.settings.usageCollection
-        ? probeStats(context, services.settings.usageDays)
+        ? probeStats(context, services.settings.usageDays, services.settings.usageProjectOnly)
         : Promise.resolve<import('../core/opencode/probes').ProbeResult<UsageSummary | null>>({ ok: true, value: null }),
     ]);
 

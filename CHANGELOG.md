@@ -3,6 +3,47 @@
 All notable changes to OpenCode Configurator are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and semantic versioning.
 
+## [0.3.0] — 2026-12-15
+
+### Added
+
+- Setup wizard (`w` or command palette): detect → review files → environment → health → optional
+  backup/profile actions. Zero configuration writes.
+- Repair assistant in Diagnostics: previewed removal of unknown settings, raw-editor shortcut for
+  parse/MCP issues.
+- Live tool activity from `session.tool.called|success|failed` events, bounded to 200 entries,
+  with a per-session log.
+- Provider advanced fields: package, base URL, timeout and headers (secrets never displayed).
+- MCP advanced wizard fields: environment, cwd, timeout, headers and OAuth.
+- Usage filters: project-only, provider, model, agent, session, date range; session-derived
+  aggregates are labelled separately from OpenCode stats.
+- Keybinding presets (Claude Code-inspired, Codex-inspired, Vim-oriented, Traditional terminal,
+  restore defaults) with conflict checks and verification gating.
+- Theme editor: custom Configurator color tokens, import/export, reset, live preview.
+- Permissions: user/project scope selector and atomic legacy-object → v2 ruleset migration.
+- Profile compare and backup compare/import (read-only diffs, path-validated archives).
+- Agent import and agent compare.
+- Raw editor: syntax highlighting, search (`ctrl+f`), CRLF-safe editing.
+- Form fields now support cursor movement, home/end, insert and forward delete.
+- Command palette direct actions: add provider/model/agent/MCP, create profile, open wizard.
+- Performance guardrail tests (1 MB config, 5,000 sessions, 20,000 event storm).
+- Real TUI screenshots and terminal recording in `docs/`.
+
+### Fixed
+
+- Deleting a configuration key now preserves surrounding comments and separators by using a
+  range-based text edit instead of `jsonc-parser` removal.
+- Backup exports redact secrets; backup archives validate paths before import.
+- "Interrupt all" is scoped to the current project.
+- Raw editor refuses to save an empty configuration.
+- Event stream reconnects on spawn failure (`close`).
+- `~` expansion in skill/profile imports; provider IDs reject whitespace.
+
+### Changed
+
+- Docs updated for verified runtime, test commands and implementation status.
+- Repository made public with code of conduct and labels.
+
 ## [0.2.1] — 2026-12-14
 
 ### Fixed

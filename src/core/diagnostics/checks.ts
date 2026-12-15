@@ -1,10 +1,14 @@
 import path from 'node:path';
 import type { Environment } from '../../app/environment';
 import { defaultModel, permissionsOf } from '../config/selectors';
-import type { LoadedDocument } from '../config/types';
+import type { ConfigChange, LoadedDocument } from '../config/types';
 
 export type Health = 'healthy' | 'warning' | 'error' | 'unknown';
 export type Severity = 'error' | 'warning' | 'info';
+
+export type DiagnosticRepair =
+  | { kind: 'change'; label: string; change: ConfigChange }
+  | { kind: 'raw'; label: string; file: string };
 
 export interface DiagnosticIssue {
   id: string;
@@ -16,6 +20,17 @@ export interface DiagnosticIssue {
   file?: string;
   suggestion?: string;
   autoApplicable: boolean;
+  repair?: DiagnosticRepair;
+}
+
+function findTopLevelKeyFile(env: Environment, key: string): string | undefined {
+  for (const doc of env.documents.values()) {
+    const value = doc.value;
+    if (value && typeof value === 'object' && !Array.isArray(value) && key in (value as Record<string, unknown>)) {
+      return doc.file.path;
+    }
+  }
+  return undefined;
 }
 
 export interface DiagnosticReport {
@@ -196,6 +211,7 @@ export function runDiagnostics(env: Environment): DiagnosticReport {
         file: doc.file.path,
         suggestion: `Fix line ${issue.line}, column ${issue.column} in the raw editor, or restore a backup.`,
         autoApplicable: false,
+        repair: { kind: 'raw', label: `Open ${path.basename(doc.file.path)} in raw editor`, file: doc.file.path },
       });
     }
     for (const duplicate of doc.duplicates) {
@@ -291,6 +307,7 @@ export function runDiagnostics(env: Environment): DiagnosticReport {
         why: 'Any agent that depends on its tools will not have them.',
         suggestion: 'Check the command, URL and credentials for this server.',
         autoApplicable: false,
+        ...(server.file ? { repair: { kind: 'raw', label: `Open ${path.basename(server.file)}`, file: server.file } satisfies DiagnosticRepair } : {}),
       });
     }
   }

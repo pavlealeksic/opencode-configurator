@@ -1,4 +1,5 @@
 import type { ConfigDiff } from '../core/config/types';
+import type { ActivityEntry } from '../core/opencode/activity';
 
 export type MessageKind = 'info' | 'success' | 'error' | 'warning';
 
@@ -60,7 +61,21 @@ export interface ProfileDiffOptions {
   title: string;
   previews: Array<{ file: string; diff: ConfigDiff }>;
   note?: string;
-  apply: () => Promise<void>;
+  apply?: () => Promise<void>;
+  readOnly?: boolean;
+}
+
+export interface WizardStep {
+  title: string;
+  lines: string[];
+}
+
+export interface WizardOptions {
+  title: string;
+  steps: WizardStep[];
+  onBackup?: () => Promise<string | void> | string | void;
+  onCreateProfile?: () => Promise<string | void> | string | void;
+  onDiagnostics?: () => void;
 }
 
 export interface RawEditorOptions {
@@ -78,6 +93,7 @@ export type Overlay =
   | { kind: 'search'; results: SearchResult[] }
   | { kind: 'message'; options: MessageOptions }
   | { kind: 'profile-diff'; options: ProfileDiffOptions }
+  | { kind: 'wizard'; options: WizardOptions }
   | { kind: 'raw'; options: RawEditorOptions };
 
 export interface UiApi {
@@ -86,6 +102,8 @@ export interface UiApi {
   diff(options: DiffDialogOptions): void;
   message(options: MessageOptions): void;
   profileDiff(options: ProfileDiffOptions): void;
+  wizard(options: WizardOptions): void;
+  rawEditor(filePath: string): void;
   palette(actions: PaletteAction[]): void;
   search(results: SearchResult[]): void;
   toast(message: string, kind?: MessageKind): void;
@@ -99,6 +117,13 @@ export interface LiveState {
   events: number;
   lastEventAt?: string;
   lastType?: string;
+  activities: ActivityEntry[];
+}
+
+export interface ScreenIntent {
+  id: number;
+  section: string;
+  action: string;
 }
 
 export interface ScreenProps {
@@ -110,4 +135,6 @@ export interface ScreenProps {
   height: number;
   theme: import('./theme').Theme;
   live: LiveState;
+  intent?: ScreenIntent;
+  clearIntent: () => void;
 }

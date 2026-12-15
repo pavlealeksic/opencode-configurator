@@ -10,12 +10,12 @@
 
 | Field | Value | Status |
 |---|---|---|
-| npm name | `opencode-configurator` | `0.1.0` is `latest` (published 2026-12-14); repo `0.2.1` is ready to publish; placeholder `0.0.0-stage` remains |
-| Repository | `opencode-configurator` | **Verify availability** |
+| npm name | `opencode-configurator` | `0.1.0` is `latest`; repo `0.3.0` is ready to publish; placeholder `0.0.0-stage` remains |
+| Repository | [pavlealeksic/opencode-configurator](https://github.com/pavlealeksic/opencode-configurator) | Public |
 | Executable | `opencode-configurator` | **Verify no conflict** |
 | License | TBD (MIT or Apache-2.0) | Decision before first commit |
 
-The name is owned. `0.2.1` is prepared locally; publish it with the release pipeline. The earlier placeholder remains immutable; deprecate it rather than unpublishing:
+The name is owned. `0.3.0` is prepared locally; publish it with the release pipeline. The earlier placeholder remains immutable; deprecate it rather than unpublishing:
 
 ```bash
 npm view opencode-configurator        # must 404 before we claim the name

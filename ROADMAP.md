@@ -9,20 +9,19 @@ Detailed phases and exit criteria: [docs/ROADMAP.md](docs/ROADMAP.md).
 | 0 — Research | Done for OpenCode 2.5.1 on macOS |
 | 1 — Core configurator | Done |
 | 2 — Configuration modules | Substantially done |
-| 3 — Workflow customization | Partial (wizard, themes depth) |
+| 3 — Workflow customization | Done (wizard, presets, themes, profiles; Smart Interrupt TUI unverified) |
 | 4 — Runtime & subagents | Done (live tree, events, interrupt, switch) |
-| 5 — Analytics & diagnostics | Partial (usage done; repair assistant missing) |
-| 6 — Public release | Not started |
+| 5 — Analytics & diagnostics | Partial (usage + repair assistant done; pricing estimates missing) |
+| 6 — Public release | In progress (repo public, 0.3.0 release) |
 
 ## Next
 
-1. **Cross-platform verification** — Linux and Windows CI, terminal key matrix.
-2. **Runtime verification** — prove OpenCode's event/server API; then enable hierarchy, live
-   status and interrupt controls.
-3. **Hardening** — symlink, read-only and large-file tests; UI snapshot tests.
-4. **Provider depth** — schema-driven endpoint/auth editing.
-5. **Skill management** — import/remove with directory backup and explicit confirmation.
-6. **Release** — npm name check, CI matrix, release automation, published compatibility matrix.
+1. **Cross-platform verification** — run Linux and Windows CI, terminal key matrix.
+2. **UI snapshot tests** — list/detail/form/diff/empty/error states at 40/80/120 columns.
+3. **Pricing estimates** — clearly separated from provider/session-reported cost.
+4. **Persisted tool history** — keep agent timelines beyond the live session.
+5. **Symlink / read-only / lock-file fixtures** — finish the edge-case matrix.
+6. **Release follow-ups** — publish 0.3.0 approval, deprecate placeholder, release automation.
 
 Anything not verified stays visibly disabled. The roadmap is ordered by risk retirement, not by
 feature appeal.

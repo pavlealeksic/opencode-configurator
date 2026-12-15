@@ -10,7 +10,9 @@ export interface Theme {
   plain: boolean;
 }
 
-export function makeTheme(mode: 'dark' | 'light' | 'plain', noColor = false): Theme {
+import type { ThemeOverrides } from '../core/settings/store';
+
+export function makeTheme(mode: 'dark' | 'light' | 'plain', noColor = false, overrides?: ThemeOverrides): Theme {
   if (noColor || mode === 'plain') {
     return {
       accent: undefined,
@@ -24,30 +26,37 @@ export function makeTheme(mode: 'dark' | 'light' | 'plain', noColor = false): Th
       plain: true,
     };
   }
-  if (mode === 'light') {
-    return {
-      accent: 'blue',
-      success: 'green',
-      warning: 'magenta',
-      error: 'red',
-      dim: 'gray',
-      text: 'black',
-      border: 'gray',
-      selected: 'blue',
-      plain: false,
-    };
+  const base: Theme =
+    mode === 'light'
+      ? {
+          accent: 'blue',
+          success: 'green',
+          warning: 'magenta',
+          error: 'red',
+          dim: 'gray',
+          text: 'black',
+          border: 'gray',
+          selected: 'blue',
+          plain: false,
+        }
+      : {
+          accent: 'cyan',
+          success: 'green',
+          warning: 'yellow',
+          error: 'red',
+          dim: 'gray',
+          text: 'white',
+          border: 'gray',
+          selected: 'cyan',
+          plain: false,
+        };
+  if (!overrides) return base;
+  const out: Theme = { ...base };
+  for (const key of ['accent', 'success', 'warning', 'error', 'dim', 'text', 'border', 'selected'] as const) {
+    const value = overrides[key];
+    if (value && value.trim()) out[key] = value.trim();
   }
-  return {
-    accent: 'cyan',
-    success: 'green',
-    warning: 'yellow',
-    error: 'red',
-    dim: 'gray',
-    text: 'white',
-    border: 'gray',
-    selected: 'cyan',
-    plain: false,
-  };
+  return out;
 }
 
 export function statusColor(theme: Theme, status?: 'ok' | 'warn' | 'err' | 'unknown'): string | undefined {

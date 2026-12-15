@@ -1,6 +1,7 @@
 import { Box, Text } from 'ink';
-import React from 'react';
-import { previewChange } from '../app/actions';
+import path from 'node:path';
+import React, { useState } from 'react';
+import { previewChange, previewText } from '../app/actions';
 import { cliFile, displayPath, docFor, fileContainingCommand, sectionName, userFile } from '../app/edits';
 import type { Environment } from '../app/environment';
 import {
@@ -13,6 +14,11 @@ import { Browser } from '../ui/browser';
 import { Field, KeyHints, Panel, SectionTitle } from '../ui/components';
 import type { ScreenProps } from '../ui/types';
 import { useInput } from 'ink';
+import { KEYBINDING_PRESETS, detectConflicts, mergePreset } from '../core/keybindings/presets';
+import { THEME_TOKENS } from '../core/settings/store';
+import { isThemeColor, readThemeOverrides } from '../core/theme/theme';
+import { writeExport } from '../app/export';
+import { legacyObjectToRuleset, permissionsText, type PermissionRule } from '../core/permissions/migrate';
 
 function rawCommand(env: Environment, filePath: string, name: string): Record<string, unknown> {
   const value = docFor(env, filePath)?.value;
@@ -167,10 +173,23 @@ interface RuleRow {
   index: number;
 }
 
-function permissionState(env: Environment): { mode: 'array' | 'object' | 'none'; file: ConfigFile; rules: RuleRow[]; raw: unknown } {
-  for (const file of env.discovery.files) {
-    const value = docFor(env, file.path)?.value;
-    if (!isPlainObject(value)) continue;
+function permissionTarget(env: Environment, scope: 'user' | 'project'): ConfigFile {
+  if (scope === 'user') return userFile(env);
+  const projectFiles = env.discovery.files.filter(
+    (file) => file.scope === 'project' && /^opencode\.jsonc?$/i.test(path.basename(file.path)),
+  );
+  const existing = projectFiles.find((file) => file.exists);
+  if (existing) return existing;
+  const root = path.join(env.cwd, 'opencode.json');
+  return projectFiles.find((file) => path.resolve(file.path) === path.resolve(root)) ?? projectFiles[0] ?? userFile(env);
+}
+
+function permissionStateFor(
+  env: Environment,
+  file: ConfigFile,
+): { mode: 'array' | 'object' | 'none'; file: ConfigFile; rules: RuleRow[]; raw: unknown } {
+  const value = docFor(env, file.path)?.value;
+  if (isPlainObject(value)) {
     if (Array.isArray(value.permissions)) {
       const rules = value.permissions
         .map((entry, index) => ({ entry, index }))
@@ -187,94 +206,122 @@ function permissionState(env: Environment): { mode: 'array' | 'object' | 'none';
         });
       return { mode: 'array', file, rules, raw: value.permissions };
     }
-  }
-  for (const file of env.discovery.files) {
-    const value = docFor(env, file.path)?.value;
-    if (!isPlainObject(value)) continue;
     if (isPlainObject(value.permission)) {
-      const rules: RuleRow[] = [];
-      for (const [action, target] of Object.entries(value.permission)) {
-        if (typeof target === 'string') rules.push({ id: action, action, resource: '*', effect: target, index: rules.length });
-        else if (isPlainObject(target)) {
-          for (const [resource, effect] of Object.entries(target)) {
-            if (typeof effect === 'string') rules.push({ id: `${action}:${resource}`, action, resource, effect, index: rules.length });
-          }
-        }
-      }
+      const rules: RuleRow[] = legacyObjectToRuleset(value.permission).map((rule, index) => ({
+        id: `${index}`,
+        ...rule,
+        index,
+      }));
       return { mode: 'object', file, rules, raw: value.permission };
     }
   }
-  return { mode: 'none', file: userFile(env), rules: [], raw: undefined };
+  return { mode: 'none', file, rules: [], raw: undefined };
 }
 
 export function PermissionsScreen(props: ScreenProps): React.ReactElement {
   const { env, services, ui, active, theme, width, height } = props;
-  const state = permissionState(env);
-  const entries = state.rules.map((rule) => ({ ...rule, mode: state.mode, file: state.file }));
+  const [scope, setScope] = useState<'user' | 'project'>('user');
+  const file = permissionTarget(env, scope);
+  const state = permissionStateFor(env, file);
+  const entries = state.rules.map((rule) => ({ ...rule, mode: state.mode, scope }));
 
-  const writeArray = (next: unknown[]): void => {
-    void previewChange(services, ui, { file: state.file.path, path: ['permissions'], value: next, op: 'set', reason: 'Update permissions', risk: 'high' }, 'Update permission rules');
+  const currentRules = (): PermissionRule[] => state.rules.map(({ action, resource, effect }) => ({ action, resource, effect }));
+
+  const writeRules = (next: PermissionRule[], label: string): void => {
+    if (state.mode === 'object') {
+      const doc = docFor(env, state.file.path);
+      if (!doc) {
+        ui.toast('The configuration file is not loaded; refresh and try again.', 'warning');
+        return;
+      }
+      const nextText = permissionsText(doc, next, true);
+      void previewText(
+        services,
+        ui,
+        state.file.path,
+        nextText,
+        label,
+        'Converts the legacy permission object to the v2 permissions ruleset in one atomic edit. Weakening rules is high risk.',
+      );
+      return;
+    }
+    void previewChange(
+      services,
+      ui,
+      { file: state.file.path, path: ['permissions'], value: next, op: 'set', reason: label, risk: 'high' },
+      `${label} · ${scope}`,
+    );
+  };
+
+  const migrate = (): void => {
+    if (state.mode !== 'object') {
+      ui.toast('There is no legacy permission object in the selected scope.', 'warning');
+      return;
+    }
+    writeRules(currentRules(), 'Migrate legacy permissions');
   };
 
   const add = (): void => {
-    if (state.mode === 'object') {
-      ui.toast('Legacy object permissions are read-only here. Migrate to the rules array first.', 'warning');
-      return;
-    }
-    const next = [...(Array.isArray(state.raw) ? state.raw : [])];
     ui.form({
-      title: 'Add permission rule',
-      note: 'Allowing a previously denied action weakens safety. Review the diff carefully.',
+      title: `Add permission rule · ${scope}`,
+      note:
+        state.mode === 'object'
+          ? 'The legacy object will be converted to the v2 ruleset. Weakening rules requires confirmation.'
+          : 'Allowing a previously denied action weakens safety. Review the diff carefully.',
       fields: [
         { name: 'action', label: 'Action (tool)', required: true, placeholder: 'read' },
         { name: 'resource', label: 'Resource', required: true, placeholder: '*' },
         { name: 'effect', label: 'Effect', kind: 'select', options: ['ask', 'allow', 'deny'] },
       ],
       onSubmit: (values) => {
-        next.push({ action: values.action, resource: values.resource, effect: values.effect });
-        writeArray(next);
+        const next = currentRules();
+        next.push({ action: values.action ?? '', resource: values.resource ?? '', effect: values.effect ?? 'ask' });
+        writeRules(next, 'Add permission rule');
       },
     });
   };
 
   const edit = (rule: RuleRow | undefined): void => {
     if (!rule) return;
-    if (state.mode !== 'array') {
-      ui.toast('Legacy object permissions are read-only here.', 'warning');
-      return;
-    }
     ui.form({
       title: `Edit rule · ${rule.action}`,
       note: 'Changing deny → ask → allow weakens restrictions.',
       fields: [{ name: 'effect', label: 'Effect', kind: 'select', options: ['ask', 'allow', 'deny'], value: rule.effect }],
       onSubmit: (values) => {
-        const next = [...(Array.isArray(state.raw) ? state.raw : [])];
-        const current = next[rule.index];
-        if (isPlainObject(current)) next[rule.index] = { ...current, effect: values.effect };
-        writeArray(next);
+        const next = currentRules();
+        const target = next[rule.index];
+        if (target) target.effect = values.effect ?? target.effect;
+        writeRules(next, 'Edit permission rule');
       },
     });
   };
 
   const remove = (rule: RuleRow | undefined): void => {
     if (!rule) return;
-    if (state.mode !== 'array') {
-      ui.toast('Legacy object permissions are read-only here.', 'warning');
-      return;
-    }
-    const next = (Array.isArray(state.raw) ? state.raw : []).filter((_, index) => index !== rule.index);
+    const next = currentRules().filter((_, index) => index !== rule.index);
     ui.confirm({
       title: 'Remove permission rule',
       danger: true,
       message: `Remove rule "${rule.action} / ${rule.resource}" (${rule.effect})? Removing a deny may broaden access.`,
       confirmLabel: 'remove',
-      onConfirm: () => writeArray(next),
+      onConfirm: () => writeRules(next, 'Remove permission rule'),
+    });
+  };
+
+  const changeScope = (): void => {
+    ui.form({
+      title: 'Permission scope',
+      note: state.mode === 'object' ? 'Legacy object rules will be converted when you edit or migrate.' : undefined,
+      fields: [{ name: 'scope', label: 'Scope', kind: 'select', options: ['user', 'project'], value: scope }],
+      onSubmit: (values) => {
+        setScope(values.scope === 'project' ? 'project' : 'user');
+      },
     });
   };
 
   return (
     <Browser
-      title="Permissions"
+      title={`Permissions · ${scope}`}
       items={entries}
       itemId={(rule) => `${rule.action}:${rule.resource}:${rule.index}`}
       itemLabel={(rule) => `${rule.action} → ${rule.resource}`}
@@ -285,6 +332,7 @@ export function PermissionsScreen(props: ScreenProps): React.ReactElement {
           <Field label="Action" value={rule.action} theme={theme} />
           <Field label="Resource" value={rule.resource} theme={theme} />
           <Field label="Effect" value={rule.effect} theme={theme} />
+          <Field label="Scope" value={scope} theme={theme} />
           <Field label="File" value={displayPath(state.file.path)} theme={theme} />
           <Box marginTop={1} flexDirection="column">
             <Text color={theme.dim}>Why it matters</Text>
@@ -293,16 +341,21 @@ export function PermissionsScreen(props: ScreenProps): React.ReactElement {
               preview and confirmation.
             </Text>
           </Box>
-          {state.mode !== 'array' ? <Text color={theme.warning}>Legacy object rules are shown read-only.</Text> : null}
+          {state.mode === 'object' ? (
+            <Text color={theme.warning}>Legacy object permissions detected. Adding, editing, removing or migrating will convert them atomically.</Text>
+          ) : null}
+          {state.mode === 'none' ? <Text color={theme.dim}>No permission rules in this scope yet.</Text> : null}
         </Box>
       )}
       actions={[
         { key: 'a', label: 'add', run: add },
         { key: 'e', label: 'edit', run: edit },
         { key: 'd', label: 'remove', run: remove },
+        { key: 't', label: 'scope', run: changeScope },
+        { key: 'm', label: 'migrate', run: migrate },
       ]}
-      emptyTitle="No permission rules configured"
-      emptyHint="Default agent permissions apply. Press a to add a rule."
+      emptyTitle="No permission rules in this scope"
+      emptyHint="Press a to add a rule or t to switch between user and project scope."
       active={active}
       theme={theme}
       width={width}
@@ -389,13 +442,67 @@ export function KeybindingsScreen(props: ScreenProps): React.ReactElement {
   };
 
   const preset = (): void => {
-    ui.message({
-      title: 'Keybinding presets',
-      lines: [
-        'Presets are not applied automatically because action names differ between OpenCode versions.',
-        'Only actions present in the installed version can be bound.',
-        'Edit individual bindings here, or use the command palette after reviewing the diff.',
+    if (!file) {
+      ui.toast('cli.json was not discovered.', 'error');
+      return;
+    }
+    if (!env.capabilities.tested) {
+      ui.toast('Keybinding presets are only verified for OpenCode 2.5.1.','warning');
+      return;
+    }
+    const rawKeybinds = isPlainObject(env.cli.keybinds) ? env.cli.keybinds : {};
+    ui.form({
+      title: 'Apply keybinding preset',
+      note: 'Presets only map actions verified in the installed OpenCode schema. Conflicts are checked before preview.',
+      fields: [
+        {
+          name: 'preset',
+          label: 'Preset',
+          kind: 'select',
+          options: KEYBINDING_PRESETS.map((entry) => entry.name),
+          value: KEYBINDING_PRESETS[0]?.name,
+        },
       ],
+      onSubmit: (values) => {
+        const chosen = KEYBINDING_PRESETS.find((entry) => entry.name === values.preset);
+        if (!chosen) return 'Choose a preset.';
+        if (chosen.restoreDefaults) {
+          ui.confirm({
+            title: 'Restore defaults',
+            danger: true,
+            message: 'Remove all keybinding overrides from cli.json? A backup is created first.',
+            confirmLabel: 'restore',
+            onConfirm: () => {
+              void previewChange(services, ui, { file: file.path, path: ['keybinds'], op: 'delete', reason: 'Restore default keybindings' }, 'Restore default keybindings');
+            },
+          });
+          return;
+        }
+        const merged = mergePreset(rawKeybinds, chosen);
+        const conflicts = detectConflicts(merged);
+        const apply = (): void => {
+          void previewChange(
+            services,
+            ui,
+            { file: file.path, path: ['keybinds'], value: merged, op: 'set', reason: `Apply ${chosen.name} keybindings` },
+            `Apply ${chosen.name}`,
+          );
+        };
+        if (conflicts.length > 0) {
+          ui.confirm({
+            title: 'Keybinding preset conflicts',
+            danger: true,
+            message: conflicts
+              .slice(0, 5)
+              .map((entry) => `${entry.chord}: ${entry.actions.join(', ')}`)
+              .join('\n'),
+            confirmLabel: 'continue to preview',
+            onConfirm: apply,
+          });
+        } else {
+          apply();
+        }
+      },
     });
   };
 
@@ -443,6 +550,16 @@ export function ThemesScreen(props: ScreenProps): React.ReactElement {
   const name = typeof raw === 'string' ? raw : isPlainObject(raw) && typeof raw.name === 'string' ? raw.name : '';
   const mode = isPlainObject(raw) && typeof raw.mode === 'string' ? raw.mode : '';
   const item = { id: 'theme', name, mode, raw: raw === undefined ? 'not set' : JSON.stringify(raw) };
+  const custom: Record<string, string> = { ...(services.settings.customTheme ?? {}) };
+
+  const saveCustom = (next: Record<string, string>): void => {
+    if (Object.keys(next).length === 0) delete services.settings.customTheme;
+    else services.settings.customTheme = next as import('../core/settings/store').ThemeOverrides;
+    void services
+      .saveSettings(services.settings)
+      .then(() => ui.refresh())
+      .catch((error: unknown) => ui.toast(String(error), 'error'));
+  };
 
   const setName = (): void => {
     if (!file) return;
@@ -477,7 +594,7 @@ export function ThemesScreen(props: ScreenProps): React.ReactElement {
     if (!file) return;
     ui.confirm({
       title: 'Reset theme',
-      message: 'Remove the theme override and use OpenCode defaults?',
+      message: 'Remove the OpenCode theme override and use defaults?',
       confirmLabel: 'reset',
       onConfirm: () => {
         void previewChange(services, ui, { file: file.path, path: ['theme'], op: 'delete', reason: 'Reset theme' }, 'Reset theme');
@@ -485,31 +602,121 @@ export function ThemesScreen(props: ScreenProps): React.ReactElement {
     });
   };
 
+  const customize = (): void => {
+    ui.form({
+      title: 'Customize Configurator UI color',
+      note: 'These colors apply to this application only. NO_COLOR / TERM=dumb still force plain output.',
+      fields: [
+        { name: 'token', label: 'Token', kind: 'select', options: [...THEME_TOKENS], value: THEME_TOKENS[0] },
+        { name: 'value', label: 'Color', placeholder: 'e.g. cyan or #00ffff (blank resets)', help: 'Leave blank to remove this override.' },
+      ],
+      onSubmit: (values) => {
+        const token = values.token ?? '';
+        const value = (values.value ?? '').trim();
+        if (value && !isThemeColor(value)) return 'Use a color name or #rrggbb.';
+        const next = { ...custom };
+        if (value) next[token] = value;
+        else delete next[token];
+        saveCustom(next);
+      },
+    });
+  };
+
+  const resetCustom = (): void => {
+    ui.confirm({
+      title: 'Reset Configurator colors',
+      message: 'Remove all custom Configurator color overrides?',
+      confirmLabel: 'reset',
+      onConfirm: () => saveCustom({}),
+    });
+  };
+
+  const importTheme = (): void => {
+    ui.form({
+      title: 'Import Configurator theme',
+      note: 'Imports a JSON object with token → color pairs.',
+      fields: [{ name: 'path', label: 'Theme file', required: true, placeholder: '~/theme.json' }],
+      onSubmit: (values) => {
+        void (async () => {
+          try {
+            const imported = await readThemeOverrides(values.path ?? '');
+            saveCustom({ ...imported });
+            ui.toast('Theme imported', 'success');
+          } catch (error) {
+            ui.toast(String(error), 'error');
+          }
+        })();
+      },
+    });
+  };
+
+  const exportTheme = (): void => {
+    void (async () => {
+      try {
+        const target = await writeExport(services, 'theme-export.json', JSON.stringify(custom, null, 2) + '\n');
+        ui.toast(`Exported to ${displayPath(target)}`, 'success');
+      } catch (error) {
+        ui.toast(String(error), 'error');
+      }
+    })();
+  };
+
   useInput(
-    (input, key) => {
+    (input) => {
       if (input === 'e') setName();
       if (input === 'm') setMode();
       if (input === 'x') clear();
+      if (input === 'c') customize();
+      if (input === 'z') resetCustom();
+      if (input === 'i') importTheme();
+      if (input === 'o') exportTheme();
     },
     { isActive: active },
   );
 
   return (
-    <Panel title="OpenCode theme" theme={theme} width={Math.min(width, 90)} height={height} focused={active}>
+    <Panel title="Theme" theme={theme} width={Math.min(width, 100)} height={height} focused={active}>
       <Box flexDirection="column">
+        <Text bold color={theme.accent}>OpenCode theme</Text>
         <Field label="Theme name" value={name || 'default'} theme={theme} />
         <Field label="Mode" value={mode || 'default'} theme={theme} />
         <Field label="Raw value" value={item.raw} theme={theme} />
         <Field label="File" value={displayPath(file?.path ?? 'not discovered')} theme={theme} />
+
         <Box marginTop={1} flexDirection="column">
-          <SectionTitle theme={theme}>Notes</SectionTitle>
+          <Text bold color={theme.accent}>Configurator UI colors</Text>
+          <Field label="UI mode" value={services.settings.theme} theme={theme} />
+          <Field
+            label="Overrides"
+            value={Object.keys(custom).length > 0 ? Object.entries(custom).map(([key, value]) => `${key}=${value}`).join(' ') : 'none (built-in palette)'}
+            theme={theme}
+          />
+          <Text>
+            <Text color={theme.accent}>accent</Text> <Text color={theme.success}>success</Text>{' '}
+            <Text color={theme.warning}>warning</Text> <Text color={theme.error}>error</Text>{' '}
+            <Text color={theme.dim}>dim</Text> <Text color={theme.text}>text</Text>
+          </Text>
+        </Box>
+
+        <Box marginTop={1} flexDirection="column">
           <Text color={theme.dim} wrap="wrap">
-            The Configurator's own colors follow Settings → theme and respect NO_COLOR / TERM=dumb. This screen edits OpenCode's native
-            theme setting only.
+            OpenCode theme edits go through preview + backup. Configurator colors are stored in local settings. NO_COLOR and TERM=dumb
+            force plain mode.
           </Text>
         </Box>
         <Box marginTop={1}>
-          <KeyHints theme={theme} hints={[['e', 'set name'], ['m', 'set mode'], ['x', 'reset']]} />
+          <KeyHints
+            theme={theme}
+            hints={[
+              ['e', 'OpenCode name'],
+              ['m', 'OpenCode mode'],
+              ['x', 'reset OpenCode'],
+              ['c', 'custom UI color'],
+              ['z', 'reset UI colors'],
+              ['i', 'import'],
+              ['o', 'export'],
+            ]}
+          />
         </Box>
       </Box>
     </Panel>

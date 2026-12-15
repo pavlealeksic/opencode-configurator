@@ -223,9 +223,14 @@ export async function probeAuth(ctx: ProbeContext): Promise<ProbeResult<AuthEntr
   return { ok: true, value: entries };
 }
 
-export async function probeStats(ctx: ProbeContext, days?: number): Promise<ProbeResult<UsageSummary | null>> {
+export async function probeStats(
+  ctx: ProbeContext,
+  days?: number,
+  projectOnly?: boolean,
+): Promise<ProbeResult<UsageSummary | null>> {
   const rangeArgs = days && days > 0 ? ['--days', String(days)] : ['--all'];
-  const result = await call(ctx, ['stats', '--json', ...rangeArgs, '--models', '--cost', '--tools']);
+  const scopeArgs = projectOnly ? ['--project', '.'] : [];
+  const result = await call(ctx, ['stats', '--json', ...rangeArgs, ...scopeArgs, '--models', '--cost', '--tools']);
   if (result.code !== 0) return { ok: false, value: null, error: result.error ?? result.stderr.trim() };
   try {
     const parsed = JSON.parse(result.stdout) as Record<string, unknown>;

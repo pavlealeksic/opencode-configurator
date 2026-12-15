@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="967" height="608" viewBox="0 0 967 608" role="img" aria-label="OpenCode Configurator: dashboard">
+  <rect width="100%" height="100%" rx="10" fill="#0b1020"/>
+  <g font-family="'SFMono-Regular', Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="14">
+<text x="16" y="25" fill="#7dd3fc" xml:space="preserve"> OpenCode Configurator v0.3.0                                                       OpenCode v2.5.1 ● healthy</text>
+<text x="16" y="43" fill="#d7dce5" xml:space="preserve">╭────────────────────╮ ╭─────────────────────────────────────────────────────────────────────────────────────╮</text>
+<text x="16" y="61" fill="#d7dce5" xml:space="preserve">│ Sections           │ │ Environment                                                                         │</text>
+<text x="16" y="79" fill="#d7dce5" xml:space="preserve">│ › Dashboard        │ │ OpenCode          v2.5.1  (opencode)                                                │</text>
+<text x="16" y="97" fill="#d7dce5" xml:space="preserve">│   Providers        │ │ Config dir        ~/.config/opencode                                                │</text>
+<text x="16" y="115" fill="#d7dce5" xml:space="preserve">│   Models           │ │ Project           ~/Gits/moji/opencode-configurator                                 │</text>
+<text x="16" y="133" fill="#d7dce5" xml:space="preserve">│   Agents           │ │ Default model     not set                                                           │</text>
+<text x="16" y="151" fill="#d7dce5" xml:space="preserve">│   Subagents        │ │ Default agent     not set                                                           │</text>
+<text x="16" y="169" fill="#d7dce5" xml:space="preserve">│   MCP Servers      │ │ Health            ● healthy                                                         │</text>
+<text x="16" y="187" fill="#d7dce5" xml:space="preserve">│   Plugins          │ ╰─────────────────────────────────────────────────────────────────────────────────────╯</text>
+<text x="16" y="205" fill="#d7dce5" xml:space="preserve">│   Skills           │</text>
+<text x="16" y="223" fill="#d7dce5" xml:space="preserve">│   Commands         │ ╭────────────────────────────────────────────────────╮ ╭──────────────────────────────╮</text>
+<text x="16" y="241" fill="#d7dce5" xml:space="preserve">│   Permissions      │ │ Inventory                                          │ │ Configuration files          │</text>
+<text x="16" y="259" fill="#d7dce5" xml:space="preserve">│   Keybindings      │ │ Providers         4 (0 in config)                  │ │ • ~/.config/opencode/openco… │</text>
+<text x="16" y="277" fill="#d7dce5" xml:space="preserve">│   Themes           │ │ Models            62                               │ │ • ~/.config/opencode/openco… │</text>
+<text x="16" y="295" fill="#d7dce5" xml:space="preserve">│   Smart Interrupt  │ │ Agents            7 (0 custom)                     │ │ • ~/.config/opencode/cli.js… │</text>
+<text x="16" y="313" fill="#d7dce5" xml:space="preserve">│   Profiles         │ │ MCP servers       2 (2 connected)                  │ │ • ~/.config/opencode/tui.js… │</text>
+<text x="16" y="331" fill="#d7dce5" xml:space="preserve">│   Backups &amp; Histo… │ │ Plugins           2                                │ │ 4 candidate file(s) not      │</text>
+<text x="16" y="349" fill="#d7dce5" xml:space="preserve">│   Usage            │ │ Skills            26                               │ │ created                      │</text>
+<text x="16" y="367" fill="#d7dce5" xml:space="preserve">│   Diagnostics      │ │ Sessions          1 running / 12                   │ │                              │</text>
+<text x="16" y="385" fill="#d7dce5" xml:space="preserve">│   Settings         │ │                                                    │ │                              │</text>
+<text x="16" y="403" fill="#d7dce5" xml:space="preserve">│ enter to open ·    │ │                                                    │ │                              │</text>
+<text x="16" y="421" fill="#d7dce5" xml:space="preserve">│ tab                │ ╰────────────────────────────────────────────────────╯ │                              │</text>
+<text x="16" y="439" fill="#d7dce5" xml:space="preserve">│                    │                                                        │                              │</text>
+<text x="16" y="457" fill="#d7dce5" xml:space="preserve">│                    │ ╭──────────────────────────╮                           │                              │</text>
+<text x="16" y="475" fill="#d7dce5" xml:space="preserve">│                    │ │ Recent changes           │                           │                              │</text>
+<text x="16" y="493" fill="#d7dce5" xml:space="preserve">│                    │ │ No changes recorded yet. │                           │                              │</text>
+<text x="16" y="511" fill="#d7dce5" xml:space="preserve">│                    │ │                          │                           │                              │</text>
+<text x="16" y="529" fill="#d7dce5" xml:space="preserve">│                    │ ╰──────────────────────────╯                           ╰──────────────────────────────╯</text>
+<text x="16" y="547" fill="#d7dce5" xml:space="preserve">╰────────────────────╯ ↑/↓ sections  ·  tab content  ·  d diagnostics  ·  w setup review  ·  ? help</text>
+<text x="16" y="565" fill="#d7dce5" xml:space="preserve"></text>
+<text x="16" y="583" fill="#d7dce5" xml:space="preserve"> ↑/↓ sections  ·  tab focus  ·  / search  ·  : palette  ·  ? help  ·  q quit           live ●  4 config files</text>
+  </g>
+</svg>

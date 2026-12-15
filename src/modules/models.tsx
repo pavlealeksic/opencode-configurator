@@ -1,5 +1,5 @@
 import { Box, Text } from 'ink';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { previewChange } from '../app/actions';
 import { docFor, fileContainingAgent, fileContainingProvider, sectionName, userFile } from '../app/edits';
 import type { Environment } from '../app/environment';
@@ -31,7 +31,7 @@ function customModelLocation(env: Environment, model: string): { file: ConfigFil
 }
 
 export function ModelsScreen(props: ScreenProps): React.ReactElement {
-  const { env, services, ui, active, theme, width, height } = props;
+  const { env, services, ui, active, theme, width, height, intent, clearIntent } = props;
   const currentDefault = defaultModel(env.effective);
 
   const assignedAgents = (model: string) => env.agents.filter((agent) => agent.model === model);
@@ -115,6 +115,13 @@ export function ModelsScreen(props: ScreenProps): React.ReactElement {
       ],
     });
   };
+
+  useEffect(() => {
+    if (intent?.action === 'addModel') {
+      clearIntent();
+      addModel();
+    }
+  }, [intent]);
 
   return (
     <Browser

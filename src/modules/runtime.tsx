@@ -1,5 +1,5 @@
 import { Box, Text, useInput } from 'ink';
-import React from 'react';
+import React, { useState } from 'react';
 import { displayPath } from '../app/edits';
 import type { SessionView } from '../app/environment';
 import { assistantText } from '../core/opencode/api';
@@ -174,6 +174,21 @@ export function SubagentsScreen(props: ScreenProps): React.ReactElement {
     })();
   };
 
+  const toolLog = (row: TreeRow<SessionView> | undefined): void => {
+    if (!row) return;
+    const entries = live.activities.filter((entry) => entry.sessionID === row.session.id);
+    ui.message({
+      title: `Tool activity · ${row.session.title}`,
+      lines:
+        entries.length === 0
+          ? ['No tool events received while this view was open.', 'Events are live-only; refresh does not reconstruct history.']
+          : entries.slice(-(Math.max(8, height - 8))).map((entry) => {
+              const phase = entry.type.replace('session.tool.', '');
+              return `${entry.ts.slice(11, 19)} · ${phase} · ${entry.label}${entry.detail ? ` · ${entry.detail}` : ''}`;
+            }),
+    });
+  };
+
   const capabilities = (): void => {
     ui.message({
       title: 'Runtime capabilities',
@@ -225,6 +240,22 @@ export function SubagentsScreen(props: ScreenProps): React.ReactElement {
               Status comes from OpenCode's active-session map and outcome. Silence is never treated as completion.
             </Text>
           </Box>
+          <Box marginTop={1} flexDirection="column">
+            <SectionTitle theme={theme}>Recent tool activity</SectionTitle>
+            {live.activities.filter((entry) => entry.sessionID === row.session.id).length === 0 ? (
+              <Text color={theme.dim}>No tool events received yet.</Text>
+            ) : (
+              live.activities
+                .filter((entry) => entry.sessionID === row.session.id)
+                .slice(-5)
+                .map((entry) => (
+                  <Text key={entry.id} color={theme.text} wrap="truncate">
+                    {entry.ts.slice(11, 19)} · {entry.type.replace('session.tool.', '')} · {entry.label}
+                    {entry.detail ? ` · ${entry.detail}` : ''}
+                  </Text>
+                ))
+            )}
+          </Box>
         </Box>
       )}
       actions={[
@@ -233,6 +264,7 @@ export function SubagentsScreen(props: ScreenProps): React.ReactElement {
         { key: 'm', label: 'model', run: switchModel },
         { key: 'g', label: 'agent', run: switchAgent },
         { key: 'o', label: 'output', run: output },
+        { key: 'l', label: 'tool log', run: toolLog },
         { key: 't', label: 'capabilities', run: capabilities },
       ]}
       emptyTitle="No sessions reported"
@@ -245,9 +277,17 @@ export function SubagentsScreen(props: ScreenProps): React.ReactElement {
   );
 }
 
+interface UsageFilters {
+  provider: string;
+  model: string;
+  agent: string;
+  session: string;
+}
+
 export function UsageScreen(props: ScreenProps): React.ReactElement {
   const { env, services, ui, active, theme, width, height } = props;
   const usage = env.usage;
+  const [filters, setFilters] = useState<UsageFilters>({ provider: 'all', model: 'all', agent: 'all', session: 'all' });
 
   const applyDays = (days: number): void => {
     services.settings.usageDays = days;
@@ -257,10 +297,42 @@ export function UsageScreen(props: ScreenProps): React.ReactElement {
       .catch((error: unknown) => ui.toast(String(error), 'error'));
   };
 
+  const pick = (key: keyof UsageFilters, title: string, options: string[]): void => {
+    const unique = ['all', ...Array.from(new Set(options.filter(Boolean))).sort()];
+    ui.form({
+      title,
+      fields: [
+        {
+          name: 'value',
+          label: 'Filter',
+          kind: 'select',
+          options: unique,
+          value: filters[key],
+          help: key === 'session' ? 'Session IDs are listed; "all" clears this filter.' : 'Choose "all" to clear.',
+        },
+      ],
+      onSubmit: (values) => {
+        setFilters((previous) => ({ ...previous, [key]: values.value || 'all' }));
+      },
+    });
+  };
+
   useInput(
     (input) => {
-      if (input === 's') {
+      if (input === 't') {
         ui.navigate('settings');
+        return;
+      }
+      if (input === 'p') {
+        services.settings.usageProjectOnly = !services.settings.usageProjectOnly;
+        void services
+          .saveSettings(services.settings)
+          .then(() => ui.refresh())
+          .catch((error: unknown) => ui.toast(String(error), 'error'));
+        return;
+      }
+      if (input === 'c') {
+        setFilters({ provider: 'all', model: 'all', agent: 'all', session: 'all' });
         return;
       }
       if (input === 'f') {
@@ -285,10 +357,65 @@ export function UsageScreen(props: ScreenProps): React.ReactElement {
             applyDays(map[values.days ?? 'All time'] ?? 0);
           },
         });
+        return;
+      }
+      if (input === 'm') {
+        pick('model', 'Filter by model', [...env.sessions.map((session) => session.model ?? ''), ...env.models]);
+        return;
+      }
+      if (input === 'g') {
+        pick('provider', 'Filter by provider', [
+          ...env.providers.map((provider) => provider.id),
+          ...env.sessions.map((session) => session.model?.split('/')[0] ?? ''),
+        ]);
+        return;
+      }
+      if (input === 'a') {
+        pick('agent', 'Filter by agent', [...env.agents.map((agent) => agent.id), ...env.sessions.map((session) => session.agent ?? '')]);
+        return;
+      }
+      if (input === 's') {
+        pick('session', 'Filter by session', env.sessions.map((session) => session.id));
       }
     },
     { isActive: active },
   );
+
+  const format = (value: number | undefined): string => (value === undefined ? 'unknown' : value.toLocaleString());
+  const cutoff = services.settings.usageDays > 0 ? Date.now() - services.settings.usageDays * 86400000 : 0;
+  const filtered = env.sessions.filter((session) => {
+    if (services.settings.usageProjectOnly && session.directory !== env.cwd) return false;
+    if (filters.provider !== 'all' && !(session.model ?? '').startsWith(`${filters.provider}/`)) return false;
+    if (filters.model !== 'all' && session.model !== filters.model) return false;
+    if (filters.agent !== 'all' && session.agent !== filters.agent) return false;
+    if (filters.session !== 'all' && session.id !== filters.session) return false;
+    if (cutoff && session.created < cutoff) return false;
+    return true;
+  });
+  const sums = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 };
+  let costSum = 0;
+  let costKnown = false;
+  for (const session of filtered) {
+    if (session.tokens) {
+      sums.input += session.tokens.input;
+      sums.output += session.tokens.output;
+      sums.reasoning += session.tokens.reasoning;
+      sums.cacheRead += session.tokens.cache.read;
+      sums.cacheWrite += session.tokens.cache.write;
+    }
+    if (typeof session.cost === 'number') {
+      costSum += session.cost;
+      costKnown = true;
+    }
+  }
+  const activeFilters = [
+    filters.provider !== 'all' ? `provider=${filters.provider}` : '',
+    filters.model !== 'all' ? `model=${filters.model}` : '',
+    filters.agent !== 'all' ? `agent=${filters.agent}` : '',
+    filters.session !== 'all' ? `session=${filters.session}` : '',
+    services.settings.usageProjectOnly ? 'project=current' : '',
+    services.settings.usageDays > 0 ? `range=${services.settings.usageDays}d` : '',
+  ].filter(Boolean);
 
   if (!usage) {
     return (
@@ -306,13 +433,12 @@ export function UsageScreen(props: ScreenProps): React.ReactElement {
     );
   }
 
-  const format = (value: number | undefined): string => (value === undefined ? 'unknown' : value.toLocaleString());
   const from = usage.range ? new Date(usage.range.from).toLocaleDateString() : 'unknown';
   const to = usage.range ? new Date(usage.range.to).toLocaleDateString() : 'unknown';
   const models = usage.models ?? [];
 
   return (
-    <Panel title="Usage" theme={theme} width={Math.min(width, 110)} height={height} focused={active}>
+    <Panel title="Usage" theme={theme} width={Math.min(width, 120)} height={height} focused={active}>
       <Box flexDirection="column">
         <Field label="Window" value={`${from} → ${to}`} theme={theme} />
         <Field label="Sessions" value={format(usage.sessions)} theme={theme} />
@@ -337,9 +463,23 @@ export function UsageScreen(props: ScreenProps): React.ReactElement {
         ) : null}
 
         <Box marginTop={1} flexDirection="column">
-          <SectionTitle theme={theme}>Models</SectionTitle>
+          <SectionTitle theme={theme}>Filtered sessions</SectionTitle>
+          <Text color={theme.dim} wrap="truncate">
+            {activeFilters.length > 0 ? activeFilters.join(' · ') : 'no filters (all reported sessions)'}
+          </Text>
+          <Text wrap="truncate">
+            {filtered.length} session(s) · {format(sums.input)} in / {format(sums.output)} out · reasoning {format(sums.reasoning)} · cache{' '}
+            {format(sums.cacheRead)}/{format(sums.cacheWrite)}
+          </Text>
+          <Text wrap="truncate">
+            Session-derived cost: {costKnown ? `$${costSum.toFixed(6)} (reported sum)` : 'unknown'} · figures come from session metadata
+          </Text>
+        </Box>
+
+        <Box marginTop={1} flexDirection="column">
+          <SectionTitle theme={theme}>Models (OpenCode stats)</SectionTitle>
           {models.length === 0 ? <Text color={theme.dim}>No per-model usage reported.</Text> : null}
-          {models.slice(0, Math.max(2, height - 18)).map((entry) => (
+          {models.slice(0, Math.max(1, height - 24)).map((entry) => (
             <Text key={entry.model} wrap="truncate">
               {entry.model} · {entry.steps} steps · {format(entry.tokens.input)} in / {format(entry.tokens.output)} out ·{' '}
               {entry.cost === undefined ? 'cost unknown' : `$${entry.cost.toFixed(6)}`}
@@ -349,11 +489,24 @@ export function UsageScreen(props: ScreenProps): React.ReactElement {
 
         <Box marginTop={1} flexDirection="column">
           <Text color={theme.dim} wrap="wrap">
-            Figures are aggregated locally by OpenCode. Cost is OpenCode-reported, not calculated here, and is not a billing statement.
-            No usage data leaves this machine.
+            OpenCode aggregates the upper stats. Session-derived figures use session metadata and are labelled separately; cost is never a
+            bill. No usage data leaves this machine.
           </Text>
         </Box>
-        <KeyHints theme={theme} hints={[['f', 'range'], ['r', 'refresh'], ['s', 'settings']]} />
+        <KeyHints
+          theme={theme}
+          hints={[
+            ['f', 'range'],
+            ['p', 'project'],
+            ['m', 'model'],
+            ['g', 'provider'],
+            ['a', 'agent'],
+            ['s', 'session'],
+            ['c', 'clear'],
+            ['t', 'settings'],
+            ['r', 'refresh'],
+          ]}
+        />
       </Box>
     </Panel>
   );

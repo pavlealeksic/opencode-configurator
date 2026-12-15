@@ -4,6 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { previewChange } from '../app/actions';
 import { displayPath } from '../app/edits';
 import { redactConfigText } from '../core/security/secrets';
+import { diffFileSets } from '../core/config/compare';
+import { readBackupArchive } from '../core/config/backup-archive';
 import { exportProfileFile, writeExport } from '../app/export';
 import { SECTIONS } from '../app/nav';
 import type { ScreenProps } from '../ui/types';
@@ -23,7 +25,7 @@ import { Browser } from '../ui/browser';
 import { Field, KeyHints, List, Panel, SectionTitle, type ListItem } from '../ui/components';
 
 export function ProfilesScreen(props: ScreenProps): React.ReactElement {
-  const { env, services, ui, active, theme, width, height } = props;
+  const { env, services, ui, active, theme, width, height, intent, clearIntent } = props;
   const [profiles, setProfiles] = useState<Profile[]>([]);
 
   useEffect(() => {
@@ -97,6 +99,42 @@ export function ProfilesScreen(props: ScreenProps): React.ReactElement {
     })();
   };
 
+  const compare = (profile: Profile | undefined): void => {
+    if (!profile) return;
+    const others = profiles.filter((entry) => entry.id !== profile.id);
+    if (others.length === 0) {
+      ui.toast('Create another profile to compare.', 'warning');
+      return;
+    }
+    ui.form({
+      title: `Compare ${profile.name} with`,
+      fields: [
+        {
+          name: 'other',
+          label: 'Other profile ID',
+          kind: 'select',
+          options: others.map((entry) => entry.id),
+          required: true,
+          help: 'Compares the selected profile (left) with this profile (right). Read-only.',
+        },
+      ],
+      onSubmit: (values) => {
+        const other = others.find((entry) => entry.id === values.other);
+        if (!other) return 'Choose a profile.';
+        const previews = diffFileSets(profile.files, other.files, `${profile.name} → ${other.name}`);
+        if (previews.length === 0) {
+          ui.message({ title: 'Compare profiles', lines: ['The profiles are identical.'] });
+          return;
+        }
+        ui.profileDiff({
+          title: `Compare · ${profile.name} → ${other.name}`,
+          previews,
+          readOnly: true,
+        });
+      },
+    });
+  };
+
   const exportOne = (profile: Profile | undefined): void => {
     if (!profile) return;
     void (async () => {
@@ -124,6 +162,13 @@ export function ProfilesScreen(props: ScreenProps): React.ReactElement {
       },
     });
   };
+
+  useEffect(() => {
+    if (intent?.action === 'create') {
+      clearIntent();
+      create();
+    }
+  }, [intent]);
 
   return (
     <Browser
@@ -157,6 +202,7 @@ export function ProfilesScreen(props: ScreenProps): React.ReactElement {
       actions={[
         { key: 'a', label: 'create', run: create },
         { key: 'v', label: 'apply', run: apply },
+        { key: 'c', label: 'compare', run: compare },
         { key: 'd', label: 'delete', run: remove },
         { key: 'x', label: 'export', run: exportOne },
         { key: 'i', label: 'import', run: importOne },
@@ -194,7 +240,7 @@ export function BackupsScreen(props: ScreenProps): React.ReactElement {
     ui.confirm({
       title: 'Restore backup',
       danger: true,
-      message: `Restore ${entry.files.length} file(s) from ${entry.ts.slice(0, 19).replace('T', ' ')}? The current state is backed up first.`,
+      message: `Restore ${entry.files.length} file(s) from ${entry.ts.slice(0, 19).replace('T', ' ')}? The current state is backed up first.${entry.label?.includes('(redacted)') ? ' This archive was exported with secrets redacted; values must be re-entered.' : ''}`,
       confirmLabel: 'restore',
       onConfirm: async () => {
         const result = await services.engine.restoreBackup(entry.id);
@@ -237,6 +283,64 @@ export function BackupsScreen(props: ScreenProps): React.ReactElement {
     })();
   };
 
+  const compare = (entry: BackupEntry | undefined): void => {
+    if (!entry) return;
+    const options = ['Current configuration', ...env.backups.filter((other) => other.id !== entry.id).map((other) => other.id)];
+    ui.form({
+      title: 'Compare backup',
+      fields: [{ name: 'against', label: 'Against', kind: 'select', options, required: true }],
+      onSubmit: (values) => {
+        void (async () => {
+          try {
+            const left = await services.backups.readContents(entry.id);
+            let right: Array<{ path: string; content: string }>;
+            let summary: string;
+            if (values.against === 'Current configuration') {
+              right = [...env.documents.values()].filter((doc) => doc.file.exists).map((doc) => ({ path: doc.file.path, content: doc.raw }));
+              summary = 'backup → current';
+            } else {
+              right = await services.backups.readContents(values.against ?? '');
+              summary = 'backup → backup';
+            }
+            const previews = diffFileSets(left, right, summary);
+            if (previews.length === 0) {
+              ui.message({ title: 'Backup comparison', lines: ['No differences.'] });
+              return;
+            }
+            ui.profileDiff({ title: `Compare · ${entry.ts.slice(0, 16).replace('T', ' ')}`, previews, readOnly: true });
+          } catch (error) {
+            ui.toast(String(error), 'error');
+          }
+        })();
+      },
+    });
+  };
+
+  const importArchive = (): void => {
+    ui.form({
+      title: 'Import backup archive',
+      note: 'Paths must be config files under the OpenCode config or project directory. Nothing is applied until you restore it.',
+      fields: [{ name: 'path', label: 'Archive file', required: true, placeholder: '~/backup.json' }],
+      onSubmit: (values) => {
+        void (async () => {
+          try {
+            const archive = await readBackupArchive(values.path ?? '', {
+              allowedRoots: [env.discovery.configDir, env.cwd],
+              allowedNames: ['opencode.json', 'opencode.jsonc', 'cli.json', 'tui.json'],
+            });
+            const label = `imported${archive.label ? `: ${archive.label}` : ''}${archive.redacted ? ' (redacted)' : ''}`;
+            const entry = await services.backups.create(archive.contents, 'manual', label);
+            await services.backups.prune(services.settings.maxBackups, services.settings.backupRetentionDays);
+            ui.toast(`Imported backup ${entry.id.slice(0, 20)}`, 'success');
+            await ui.refresh();
+          } catch (error) {
+            ui.toast(String(error), 'error');
+          }
+        })();
+      },
+    });
+  };
+
   return (
     <Browser
       title="Backups"
@@ -267,8 +371,10 @@ export function BackupsScreen(props: ScreenProps): React.ReactElement {
       actions={[
         { key: 'n', label: 'new backup', run: create },
         { key: 'v', label: 'restore', run: restore },
+        { key: 'c', label: 'compare', run: compare },
         { key: 'h', label: 'history', run: history },
         { key: 'x', label: 'export', run: exportOne },
+        { key: 'i', label: 'import archive', run: importArchive },
       ]}
       emptyTitle="No backups yet"
       emptyHint="A backup is created automatically before every change. Press n for a manual one."
@@ -333,6 +439,22 @@ export function DiagnosticsScreen(props: ScreenProps): React.ReactElement {
         { key: 'f', label: 're-run', run: rerun },
         { key: 'x', label: 'export', run: exportReport },
         {
+          key: 'r',
+          label: 'repair',
+          run: (issue) => {
+            if (!issue) return;
+            if (!issue.repair) {
+              ui.toast('No automatic repair is available for this issue.', 'warning');
+              return;
+            }
+            if (issue.repair.kind === 'raw') {
+              ui.rawEditor(issue.repair.file);
+              return;
+            }
+            void previewChange(services, ui, issue.repair.change, issue.repair.label);
+          },
+        },
+        {
           key: 's',
           label: 'summary',
           run: () =>
@@ -395,6 +517,13 @@ export function SettingsScreen(props: ScreenProps): React.ReactElement {
       description: 'Section shown on launch.',
       kind: 'select',
       options: SECTIONS.map((section) => section.id),
+    },
+    {
+      key: 'usageProjectOnly',
+      label: 'Usage current project only',
+      value: String(services.settings.usageProjectOnly),
+      description: 'Filter OpenCode usage statistics to the current project.',
+      kind: 'boolean',
     },
     {
       key: 'usageDays',
